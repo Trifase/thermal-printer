@@ -134,5 +134,13 @@ Invia il lavoro di stampa alla stampante con gli stessi parametri dell'anteprima
 
 ---
 
+## 🤖 Documentazione Tecnica per Sviluppatori & LLM
+
+Per l'architettura dettagliata del sistema, le specifiche di reverse engineering del protocollo BLE (MXW01 / C15), la tabella degli opcode, il meccanismo di keepalive anti-sleep e le linee guida per estendere il codice:
+
+👉 **[DEVELOPMENT.md](DEVELOPMENT.md)**
+
+---
+
 ## 📄 Licenza
 Progetto sviluppato per uso personale e homelab da [Trifase](https://github.com/Trifase).
