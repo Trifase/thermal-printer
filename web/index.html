@@ -21,6 +21,10 @@
       --paper-border: #e2e8f0;
     }
 
+    html {
+      font-size: 13.5px;
+    }
+
     * {
       box-sizing: border-box;
       margin: 0;
@@ -59,25 +63,25 @@
     }
 
     .brand-icon {
-      font-size: 2rem;
+      font-size: 1.25rem;
       background: #0369a1;
-      width: 48px;
-      height: 48px;
+      width: 36px;
+      height: 36px;
       display: flex;
       align-items: center;
       justify-content: center;
-      border-radius: 12px;
-      box-shadow: 0 4px 12px rgba(56, 189, 248, 0.2);
+      border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(56, 189, 248, 0.2);
     }
 
     .brand-title h1 {
-      font-size: 1.4rem;
+      font-size: 1.15rem;
       font-weight: 700;
       letter-spacing: -0.5px;
     }
 
     .brand-title p {
-      font-size: 0.85rem;
+      font-size: 0.7rem;
       color: var(--text-muted);
     }
 
@@ -88,9 +92,9 @@
       gap: 0.65rem;
       background: var(--card-bg);
       border: 1px solid var(--card-border);
-      padding: 0.5rem 0.9rem;
+      padding: 0.35rem 0.75rem;
       border-radius: 9999px;
-      font-size: 0.85rem;
+      font-size: 0.78rem;
       cursor: pointer;
       user-select: none;
       transition: all 0.2s ease;
@@ -118,10 +122,10 @@
     .status-dot.busy { background: var(--warning); color: var(--warning); }
 
     .status-rssi-pill {
-      font-size: 0.75rem;
+      font-size: 0.7rem;
       background: rgba(56, 189, 248, 0.15);
       color: var(--primary);
-      padding: 0.15rem 0.45rem;
+      padding: 0.12rem 0.4rem;
       border-radius: 6px;
       font-weight: 600;
       letter-spacing: 0.2px;
@@ -165,8 +169,8 @@
     .card {
       background: var(--card-bg);
       border: 1px solid var(--card-border);
-      border-radius: 16px;
-      padding: 1.25rem;
+      border-radius: 12px;
+      padding: 1rem;
       box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3);
     }
 
@@ -174,21 +178,21 @@
     .tabs {
       display: flex;
       gap: 0.5rem;
-      margin-bottom: 1.25rem;
+      margin-bottom: 0.85rem;
       background: rgba(15, 23, 42, 0.6);
-      padding: 0.25rem;
-      border-radius: 12px;
+      padding: 0.2rem;
+      border-radius: 8px;
       border: 1px solid var(--card-border);
     }
 
     .tab-btn {
       flex: 1;
-      padding: 0.65rem 0.75rem;
+      padding: 0.45rem 0.65rem;
       background: transparent;
       border: none;
-      border-radius: 8px;
+      border-radius: 6px;
       color: var(--text-muted);
-      font-size: 0.9rem;
+      font-size: 0.8rem;
       font-weight: 600;
       cursor: pointer;
       display: flex;
@@ -224,9 +228,9 @@
       background: rgba(255, 255, 255, 0.06);
       border: 1px solid var(--card-border);
       color: var(--text);
-      padding: 0.35rem 0.6rem;
-      border-radius: 6px;
-      font-size: 0.8rem;
+      padding: 0.25rem 0.5rem;
+      border-radius: 5px;
+      font-size: 0.72rem;
       cursor: pointer;
       transition: background 0.15s;
     }
@@ -241,8 +245,8 @@
       flex-wrap: wrap;
       align-items: center;
       gap: 0.5rem;
-      margin-bottom: 0.75rem;
-      font-size: 0.8rem;
+      margin-bottom: 0.6rem;
+      font-size: 0.72rem;
       color: var(--text-muted);
     }
 
@@ -250,10 +254,10 @@
       background: rgba(56, 189, 248, 0.1);
       border: 1px solid rgba(56, 189, 248, 0.3);
       color: var(--primary);
-      padding: 0.25rem 0.6rem;
+      padding: 0.18rem 0.5rem;
       border-radius: 9999px;
       cursor: pointer;
-      font-size: 0.75rem;
+      font-size: 0.7rem;
       transition: all 0.15s;
     }
 
@@ -264,14 +268,14 @@
 
     textarea {
       width: 100%;
-      min-height: 220px;
+      min-height: 180px;
       background: #0b1120;
       border: 1px solid var(--card-border);
-      border-radius: 10px;
+      border-radius: 8px;
       color: #f1f5f9;
-      padding: 0.85rem;
+      padding: 0.65rem;
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
-      font-size: 0.95rem;
+      font-size: 0.82rem;
       line-height: 1.5;
       resize: vertical;
       margin-bottom: 1rem;
@@ -289,9 +293,9 @@
       grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
       gap: 1rem;
       margin-bottom: 1rem;
-      padding: 0.75rem;
+      padding: 0.55rem 0.7rem;
       background: rgba(15, 23, 42, 0.4);
-      border-radius: 10px;
+      border-radius: 8px;
       border: 1px solid rgba(255, 255, 255, 0.05);
     }
 
@@ -302,7 +306,7 @@
     }
 
     .control-group label {
-      font-size: 0.75rem;
+      font-size: 0.68rem;
       color: var(--text-muted);
       font-weight: 600;
       text-transform: uppercase;
@@ -312,10 +316,10 @@
     select, input[type="number"], input[type="range"] {
       background: #0b1120;
       border: 1px solid var(--card-border);
-      border-radius: 6px;
+      border-radius: 5px;
       color: var(--text);
-      padding: 0.4rem 0.6rem;
-      font-size: 0.85rem;
+      padding: 0.3rem 0.5rem;
+      font-size: 0.78rem;
     }
 
     select:focus, input:focus {
@@ -326,8 +330,8 @@
     .checkbox-label {
       display: flex;
       align-items: center;
-      gap: 0.5rem;
-      font-size: 0.85rem;
+      gap: 0.4rem;
+      font-size: 0.78rem;
       cursor: pointer;
       color: var(--text);
       user-select: none;
@@ -344,7 +348,7 @@
     .dropzone {
       border: 2px dashed var(--card-border);
       border-radius: 12px;
-      padding: 2rem 1rem;
+      padding: 1.25rem 0.75rem;
       text-align: center;
       background: rgba(15, 23, 42, 0.4);
       cursor: pointer;
@@ -358,19 +362,19 @@
     }
 
     .dropzone-icon {
-      font-size: 2.5rem;
-      margin-bottom: 0.5rem;
+      font-size: 1.8rem;
+      margin-bottom: 0.3rem;
       color: var(--primary);
     }
 
     .dropzone p {
-      font-size: 0.9rem;
+      font-size: 0.8rem;
       color: var(--text);
       margin-bottom: 0.25rem;
     }
 
     .dropzone span {
-      font-size: 0.75rem;
+      font-size: 0.7rem;
       color: var(--text-muted);
     }
 
@@ -390,7 +394,7 @@
       padding: 0.5rem 0.75rem;
       border-radius: 8px;
       margin-bottom: 1rem;
-      font-size: 0.8rem;
+      font-size: 0.75rem;
     }
 
     /* Action Buttons */
@@ -402,9 +406,9 @@
 
     .btn {
       flex: 1;
-      padding: 0.85rem 1rem;
-      border-radius: 10px;
-      font-size: 0.95rem;
+      padding: 0.6rem 0.85rem;
+      border-radius: 8px;
+      font-size: 0.82rem;
       font-weight: 700;
       cursor: pointer;
       display: flex;
@@ -462,16 +466,16 @@
     }
 
     .preview-header h2 {
-      font-size: 1.1rem;
+      font-size: 0.95rem;
       font-weight: 700;
       color: var(--text);
     }
 
     .preview-metrics {
-      font-size: 0.75rem;
+      font-size: 0.7rem;
       color: var(--text-muted);
       background: rgba(15, 23, 42, 0.6);
-      padding: 0.25rem 0.6rem;
+      padding: 0.2rem 0.5rem;
       border-radius: 6px;
       border: 1px solid var(--card-border);
     }
@@ -529,10 +533,10 @@
     }
 
     .receipt-empty {
-      padding: 3rem 1.5rem;
+      padding: 2rem 1rem;
       text-align: center;
       color: var(--text-muted);
-      font-size: 0.9rem;
+      font-size: 0.8rem;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -540,7 +544,7 @@
     }
 
     .receipt-empty-icon {
-      font-size: 3rem;
+      font-size: 2rem;
       opacity: 0.5;
     }
 
@@ -560,9 +564,9 @@
       color: var(--text);
       border: 1px solid var(--card-border);
       border-radius: 8px;
-      padding: 0.75rem 1.25rem;
-      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
-      font-size: 0.9rem;
+      padding: 0.5rem 0.9rem;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
+      font-size: 0.78rem;
       display: flex;
       align-items: center;
       gap: 0.75rem;
@@ -617,8 +621,8 @@
       border: 1px solid #334155;
       border-radius: 20px;
       width: 100%;
-      max-width: 500px;
-      box-shadow: 0 25px 60px rgba(0, 0, 0, 0.6);
+      max-width: 440px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
       transform: scale(0.95);
       transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
       overflow: hidden;
@@ -629,7 +633,7 @@
     }
 
     .modal-header {
-      padding: 1.25rem 1.5rem;
+      padding: 0.85rem 1.15rem;
       border-bottom: 1px solid var(--card-border);
       display: flex;
       justify-content: space-between;
@@ -638,7 +642,7 @@
     }
 
     .modal-header h3 {
-      font-size: 1.15rem;
+      font-size: 0.95rem;
       font-weight: 700;
       display: flex;
       align-items: center;
@@ -649,7 +653,7 @@
       background: none;
       border: none;
       color: var(--text-muted);
-      font-size: 1.4rem;
+      font-size: 1.2rem;
       cursor: pointer;
       line-height: 1;
       padding: 0.2rem;
@@ -661,10 +665,10 @@
     }
 
     .modal-body {
-      padding: 1.25rem 1.5rem;
+      padding: 1rem 1.15rem;
       display: flex;
       flex-direction: column;
-      gap: 1.25rem;
+      gap: 0.85rem;
     }
 
     /* Signal Hero Card */
@@ -672,10 +676,10 @@
       background: #0f172a;
       border: 1px solid #334155;
       border-radius: 12px;
-      padding: 1rem 1.25rem;
+      padding: 0.75rem 1rem;
       display: flex;
       flex-direction: column;
-      gap: 0.75rem;
+      gap: 0.5rem;
     }
 
     .signal-card-top {
@@ -691,14 +695,14 @@
     }
 
     .signal-dbm {
-      font-size: 1.8rem;
+      font-size: 1.4rem;
       font-weight: 800;
       font-family: ui-monospace, SFMono-Regular, monospace;
       color: var(--primary);
     }
 
     .signal-unit {
-      font-size: 0.85rem;
+      font-size: 0.7rem;
       color: var(--text-muted);
     }
 
@@ -728,9 +732,9 @@
     .signal-bar.active.danger { background: var(--danger); }
 
     .signal-quality-badge {
-      font-size: 0.8rem;
+      font-size: 0.72rem;
       font-weight: 700;
-      padding: 0.25rem 0.6rem;
+      padding: 0.2rem 0.5rem;
       border-radius: 6px;
       display: inline-block;
     }
@@ -741,11 +745,11 @@
     .signal-quality-badge.bad { background: rgba(239, 68, 68, 0.15); color: var(--danger); }
 
     .signal-advice {
-      font-size: 0.82rem;
+      font-size: 0.75rem;
       color: var(--text-muted);
-      line-height: 1.4;
+      line-height: 1.35;
       border-top: 1px solid rgba(255, 255, 255, 0.06);
-      padding-top: 0.65rem;
+      padding-top: 0.5rem;
     }
 
     /* Status Info Grid */
@@ -759,14 +763,14 @@
       background: rgba(15, 23, 42, 0.4);
       border: 1px solid rgba(255, 255, 255, 0.05);
       border-radius: 10px;
-      padding: 0.75rem 0.9rem;
+      padding: 0.55rem 0.75rem;
       display: flex;
       flex-direction: column;
-      gap: 0.25rem;
+      gap: 0.2rem;
     }
 
     .status-tile-label {
-      font-size: 0.72rem;
+      font-size: 0.65rem;
       color: var(--text-muted);
       text-transform: uppercase;
       font-weight: 600;
@@ -777,13 +781,13 @@
     }
 
     .status-tile-val {
-      font-size: 0.95rem;
+      font-size: 0.82rem;
       font-weight: 700;
       color: #f1f5f9;
     }
 
     .modal-footer {
-      padding: 1rem 1.5rem;
+      padding: 0.75rem 1.15rem;
       border-top: 1px solid var(--card-border);
       display: flex;
       justify-content: space-between;
@@ -792,7 +796,7 @@
     }
 
     .modal-footer-info {
-      font-size: 0.75rem;
+      font-size: 0.7rem;
       color: var(--text-muted);
     }
   </style>
@@ -855,8 +859,8 @@
 
           <div class="options-row">
             <div class="control-group">
-              <label>Dimensione Font (<span id="mdSizeVal">24</span>px)</label>
-              <input type="range" id="mdSize" min="16" max="40" value="24" oninput="document.getElementById('mdSizeVal').innerText=this.value">
+              <label>Dimensione Font (<span id="mdSizeVal">18</span>px)</label>
+              <input type="range" id="mdSize" min="12" max="32" value="18" oninput="document.getElementById('mdSizeVal').innerText=this.value">
             </div>
             <div class="control-group">
               <label>Allineamento</label>
@@ -875,8 +879,8 @@
 
           <div class="options-row">
             <div class="control-group">
-              <label>Dimensione Font (<span id="textSizeVal">24</span>px)</label>
-              <input type="range" id="textSize" min="16" max="48" value="24" oninput="document.getElementById('textSizeVal').innerText=this.value">
+              <label>Dimensione Font (<span id="textSizeVal">18</span>px)</label>
+              <input type="range" id="textSize" min="12" max="32" value="18" oninput="document.getElementById('textSizeVal').innerText=this.value">
             </div>
             <div class="control-group">
               <label>Allineamento</label>
