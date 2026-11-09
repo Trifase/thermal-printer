@@ -1052,12 +1052,6 @@
             <span class="status-tile-label">⏱️ Keepalive</span>
             <span class="status-tile-val" style="color: var(--accent);">Ogni 60s (No Sleep)</span>
           </div>
-          <div class="status-tile" style="grid-column: 1 / -1; background: rgba(15, 23, 42, 0.25); border-style: dashed;">
-            <span class="status-tile-label">ℹ️ Sensori Sportello / Carta</span>
-            <span style="font-size: 0.8rem; color: var(--text-muted); line-height: 1.35; margin-top: 2px;">
-              Il modello <b>MXW01 / C15</b> non integra microswitch fisici di sportello o fotocellula per la carta: la telemetria misura elettronicamente batteria, temperatura e decibel BLE.
-            </span>
-          </div>
         </div>
       </div>
 
@@ -1379,8 +1373,6 @@
         document.getElementById('modalBleStatus').style.color = 'var(--danger)';
         document.getElementById('modalBattery').innerText = 'Sconosciuto';
         document.getElementById('modalTemp').innerText = '--';
-        document.getElementById('modalPaper').innerText = 'Sconosciuto';
-        document.getElementById('modalCover').innerText = 'Sconosciuto';
         renderSignalBars(0);
         return;
       }

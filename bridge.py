@@ -60,44 +60,52 @@ def publish_ha_discovery(client):
 
     avail_topic = f"{MQTT_TOPIC_PREFIX}/status"
 
-    # Paper Sensor
-    paper_config = {
-        "name": "Printer Paper",
-        "unique_id": f"printer_{PRINTER_MAC.replace(':', '')}_paper",
-        "device_class": "problem",
-        "state_topic": f"{MQTT_TOPIC_PREFIX}/attributes",
-        "value_template": "{{ 'ON' if value_json.out_of_paper else 'OFF' }}",
-        "availability_topic": avail_topic,
-        "payload_available": "online",
-        "payload_not_available": "offline",
-        "device": device_info,
-    }
-    client.publish(
-        f"homeassistant/binary_sensor/thermal_printer/paper/config",
-        json.dumps(paper_config),
-        retain=True,
-    )
+    # Clear obsolete binary sensors
+    client.publish("homeassistant/binary_sensor/thermal_printer/paper/config", "", retain=True)
+    client.publish("homeassistant/binary_sensor/thermal_printer/cover/config", "", retain=True)
 
-    # Cover Sensor
-    cover_config = {
-        "name": "Printer Cover",
-        "unique_id": f"printer_{PRINTER_MAC.replace(':', '')}_cover",
-        "device_class": "door",
-        "state_topic": f"{MQTT_TOPIC_PREFIX}/attributes",
-        "value_template": "{{ 'ON' if value_json.cover_open else 'OFF' }}",
-        "availability_topic": avail_topic,
-        "payload_available": "online",
-        "payload_not_available": "offline",
-        "device": device_info,
-    }
-    client.publish(
-        f"homeassistant/binary_sensor/thermal_printer/cover/config",
-        json.dumps(cover_config),
-        retain=True,
-    )
-
-    # Battery Low Sensor
+    # Battery Level Sensor (%)
     bat_config = {
+        "name": "Printer Battery",
+        "unique_id": f"printer_{PRINTER_MAC.replace(':', '')}_battery",
+        "device_class": "battery",
+        "state_class": "measurement",
+        "unit_of_measurement": "%",
+        "state_topic": f"{MQTT_TOPIC_PREFIX}/attributes",
+        "value_template": "{{ value_json.battery_level }}",
+        "availability_topic": avail_topic,
+        "payload_available": "online",
+        "payload_not_available": "offline",
+        "device": device_info,
+    }
+    client.publish(
+        "homeassistant/sensor/thermal_printer/battery/config",
+        json.dumps(bat_config),
+        retain=True,
+    )
+
+    # Head Temperature Sensor (°C)
+    temp_config = {
+        "name": "Printer Temperature",
+        "unique_id": f"printer_{PRINTER_MAC.replace(':', '')}_temperature",
+        "device_class": "temperature",
+        "state_class": "measurement",
+        "unit_of_measurement": "°C",
+        "state_topic": f"{MQTT_TOPIC_PREFIX}/attributes",
+        "value_template": "{{ value_json.temperature }}",
+        "availability_topic": avail_topic,
+        "payload_available": "online",
+        "payload_not_available": "offline",
+        "device": device_info,
+    }
+    client.publish(
+        "homeassistant/sensor/thermal_printer/temperature/config",
+        json.dumps(temp_config),
+        retain=True,
+    )
+
+    # Battery Low Binary Sensor
+    bat_low_config = {
         "name": "Printer Battery Low",
         "unique_id": f"printer_{PRINTER_MAC.replace(':', '')}_battery_low",
         "device_class": "battery",
@@ -109,8 +117,8 @@ def publish_ha_discovery(client):
         "device": device_info,
     }
     client.publish(
-        f"homeassistant/binary_sensor/thermal_printer/battery/config",
-        json.dumps(bat_config),
+        "homeassistant/binary_sensor/thermal_printer/battery_low/config",
+        json.dumps(bat_low_config),
         retain=True,
     )
     log.info("Home Assistant MQTT Discovery published")
@@ -307,23 +315,16 @@ async def get_status():
         return {
             "online": True,
             "printing": st.printing,
-            "out_of_paper": st.out_of_paper,
-            "cover_open": st.cover_open,
-            "battery_low": st.battery_low,
-            "overheat": st.overheat,
-            "paper_jam": st.paper_jam,
             "battery_level": st.battery_level,
+            "battery_low": st.battery_low,
             "temperature": st.temperature,
-            "has_paper_sensor": False,
-            "has_cover_sensor": False,
+            "overheat": st.overheat,
             "mac": PRINTER_MAC,
             "rssi": bt_info["rssi"],
             "signal_bars": bt_info["signal_bars"],
             "signal_quality": bt_info["signal_quality"],
             "signal_advice": bt_info["signal_advice"],
             "connected": bt_info["connected"] or printer.is_connected,
-            "raw_status": st.raw_status,
-            "raw_payload_hex": st.raw_payload_hex,
         }
     except Exception as e:
         await printer.disconnect()
@@ -394,17 +395,17 @@ async def keepalive_loop():
     while True:
         try:
             st = await printer.get_status()
-            log.info("Keepalive ping OK (battery_low=%s, paper_ok=%s)", st.battery_low, not st.out_of_paper)
+            log.info("Keepalive ping OK (battery=%d%%, temp=%dC)", st.battery_level, st.temperature)
             if mqtt and mqtt.is_connected():
                 mqtt.publish(f"{MQTT_TOPIC_PREFIX}/status", "online", retain=True)
                 mqtt.publish(
                     f"{MQTT_TOPIC_PREFIX}/attributes",
                     json.dumps({
-                        "out_of_paper": st.out_of_paper,
-                        "cover_open": st.cover_open,
+                        "battery_level": st.battery_level,
                         "battery_low": st.battery_low,
-                        "paper_jam": st.paper_jam,
+                        "temperature": st.temperature,
                         "overheat": st.overheat,
+                        "printing": st.printing,
                     }),
                     retain=True,
                 )

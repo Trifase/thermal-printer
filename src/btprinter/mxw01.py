@@ -65,16 +65,11 @@ def make_command(cmd: int, payload: bytes) -> bytes:
 
 @dataclass
 class PrinterStatus:
-    raw_status: int = 0
     printing: bool = False
-    paper_jam: bool = False
-    out_of_paper: bool = False
-    cover_open: bool = False
     battery_low: bool = False
     overheat: bool = False
     battery_level: int = 100
     temperature: int = 20
-    raw_payload_hex: str = ""
 
     @classmethod
     def from_payload(cls, payload: bytes) -> "PrinterStatus":
@@ -82,16 +77,11 @@ class PrinterStatus:
         bat = payload[3] if len(payload) >= 4 else 100
         temp = payload[4] if len(payload) >= 5 else 20
         return cls(
-            raw_status=st,
             printing=bool(st & 0x01),
-            paper_jam=bool(st & 0x02),
-            out_of_paper=bool(st & 0x04),
-            cover_open=bool(st & 0x08),
-            battery_low=bool(st & 0x10),
-            overheat=bool(st & 0x20),
+            battery_low=bool(st & 0x10) or (bat < 15),
+            overheat=bool(st & 0x20) or (temp > 65),
             battery_level=bat,
             temperature=temp,
-            raw_payload_hex=payload.hex(),
         )
 
 
