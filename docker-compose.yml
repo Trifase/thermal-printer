@@ -1,0 +1,22 @@
+services:
+  thermal-printer:
+    build: .
+    container_name: thermal-printer
+    restart: unless-stopped
+    privileged: true
+    network_mode: host
+    volumes:
+      - /var/run/dbus:/var/run/dbus
+      - /etc/localtime:/etc/localtime:ro
+      - ./bridge.py:/app/bridge.py
+      - ./web:/app/web
+      - ./src:/app
+    environment:
+      - PRINTER_MAC=48:0F:57:52:D1:A8
+      - MQTT_HOST=127.0.0.1
+      - MQTT_PORT=1883
+      - MQTT_TOPIC_PREFIX=printer
+      - HA_DISCOVERY=true
+      - HTTP_PORT=8058
+      - INTENSITY=93
+      - KEEPALIVE_INTERVAL=60

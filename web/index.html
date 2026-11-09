@@ -1,0 +1,1499 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MXW01 Thermal Print Studio</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card-bg: #1e293b;
+      --card-border: #334155;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --primary: #38bdf8;
+      --primary-hover: #0ea5e9;
+      --accent: #10b981;
+      --accent-hover: #059669;
+      --danger: #ef4444;
+      --warning: #f59e0b;
+      --paper-bg: #fffdf9;
+      --paper-border: #e2e8f0;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 1.5rem 1rem;
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+
+    /* Header */
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+      margin-bottom: 1.5rem;
+      padding-bottom: 1rem;
+      border-bottom: 1px solid var(--card-border);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    .brand-icon {
+      font-size: 2rem;
+      background: #0369a1;
+      width: 48px;
+      height: 48px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 12px;
+      box-shadow: 0 4px 12px rgba(56, 189, 248, 0.2);
+    }
+
+    .brand-title h1 {
+      font-size: 1.4rem;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+    }
+
+    .brand-title p {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+    }
+
+    /* Interactive Status Card in Header */
+    .status-card {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      padding: 0.5rem 0.9rem;
+      border-radius: 9999px;
+      font-size: 0.85rem;
+      cursor: pointer;
+      user-select: none;
+      transition: all 0.2s ease;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+    }
+
+    .status-card:hover {
+      border-color: var(--primary);
+      background: #253349;
+      transform: translateY(-1px);
+      box-shadow: 0 4px 14px rgba(56, 189, 248, 0.25);
+    }
+
+    .status-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--warning);
+      box-shadow: 0 0 8px currentColor;
+      flex-shrink: 0;
+    }
+
+    .status-dot.online { background: var(--accent); color: var(--accent); }
+    .status-dot.offline { background: var(--danger); color: var(--danger); }
+    .status-dot.busy { background: var(--warning); color: var(--warning); }
+
+    .status-rssi-pill {
+      font-size: 0.75rem;
+      background: rgba(56, 189, 248, 0.15);
+      color: var(--primary);
+      padding: 0.15rem 0.45rem;
+      border-radius: 6px;
+      font-weight: 600;
+      letter-spacing: 0.2px;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+    }
+
+    .btn-refresh {
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      cursor: pointer;
+      font-size: 1rem;
+      transition: transform 0.2s;
+      padding: 0.2rem;
+      line-height: 1;
+      display: flex;
+      align-items: center;
+    }
+
+    .btn-refresh:hover {
+      color: var(--primary);
+      transform: rotate(90deg);
+    }
+
+    /* Layout */
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 1.5rem;
+    }
+
+    @media (min-width: 900px) {
+      .grid {
+        grid-template-columns: 1.15fr 0.85fr;
+      }
+    }
+
+    /* Cards */
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 16px;
+      padding: 1.25rem;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3);
+    }
+
+    /* Tabs */
+    .tabs {
+      display: flex;
+      gap: 0.5rem;
+      margin-bottom: 1.25rem;
+      background: rgba(15, 23, 42, 0.6);
+      padding: 0.25rem;
+      border-radius: 12px;
+      border: 1px solid var(--card-border);
+    }
+
+    .tab-btn {
+      flex: 1;
+      padding: 0.65rem 0.75rem;
+      background: transparent;
+      border: none;
+      border-radius: 8px;
+      color: var(--text-muted);
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      transition: all 0.2s;
+    }
+
+    .tab-btn.active {
+      background: var(--primary);
+      color: #0f172a;
+      box-shadow: 0 2px 8px rgba(56, 189, 248, 0.3);
+    }
+
+    .tab-pane {
+      display: none;
+    }
+
+    .tab-pane.active {
+      display: block;
+    }
+
+    /* Controls & Toolbar */
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.35rem;
+      margin-bottom: 0.75rem;
+    }
+
+    .tool-btn {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--card-border);
+      color: var(--text);
+      padding: 0.35rem 0.6rem;
+      border-radius: 6px;
+      font-size: 0.8rem;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+
+    .tool-btn:hover {
+      background: rgba(255, 255, 255, 0.15);
+      border-color: var(--primary);
+    }
+
+    .presets-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 0.75rem;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    .preset-pill {
+      background: rgba(56, 189, 248, 0.1);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      color: var(--primary);
+      padding: 0.25rem 0.6rem;
+      border-radius: 9999px;
+      cursor: pointer;
+      font-size: 0.75rem;
+      transition: all 0.15s;
+    }
+
+    .preset-pill:hover {
+      background: var(--primary);
+      color: #0f172a;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 220px;
+      background: #0b1120;
+      border: 1px solid var(--card-border);
+      border-radius: 10px;
+      color: #f1f5f9;
+      padding: 0.85rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      font-size: 0.95rem;
+      line-height: 1.5;
+      resize: vertical;
+      margin-bottom: 1rem;
+    }
+
+    textarea:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.2);
+    }
+
+    /* Option Row */
+    .options-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 1rem;
+      margin-bottom: 1rem;
+      padding: 0.75rem;
+      background: rgba(15, 23, 42, 0.4);
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.05);
+    }
+
+    .control-group {
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+    }
+
+    .control-group label {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    select, input[type="number"], input[type="range"] {
+      background: #0b1120;
+      border: 1px solid var(--card-border);
+      border-radius: 6px;
+      color: var(--text);
+      padding: 0.4rem 0.6rem;
+      font-size: 0.85rem;
+    }
+
+    select:focus, input:focus {
+      outline: none;
+      border-color: var(--primary);
+    }
+
+    .checkbox-label {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.85rem;
+      cursor: pointer;
+      color: var(--text);
+      user-select: none;
+      margin-top: 0.35rem;
+    }
+
+    .checkbox-label input {
+      accent-color: var(--primary);
+      width: 16px;
+      height: 16px;
+    }
+
+    /* Image Upload Dropzone */
+    .dropzone {
+      border: 2px dashed var(--card-border);
+      border-radius: 12px;
+      padding: 2rem 1rem;
+      text-align: center;
+      background: rgba(15, 23, 42, 0.4);
+      cursor: pointer;
+      transition: all 0.2s;
+      margin-bottom: 1rem;
+    }
+
+    .dropzone.dragover {
+      border-color: var(--primary);
+      background: rgba(56, 189, 248, 0.05);
+    }
+
+    .dropzone-icon {
+      font-size: 2.5rem;
+      margin-bottom: 0.5rem;
+      color: var(--primary);
+    }
+
+    .dropzone p {
+      font-size: 0.9rem;
+      color: var(--text);
+      margin-bottom: 0.25rem;
+    }
+
+    .dropzone span {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+    }
+
+    .dropzone-actions {
+      display: flex;
+      gap: 0.5rem;
+      justify-content: center;
+      margin-top: 0.75rem;
+    }
+
+    .img-info-badge {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #0b1120;
+      border: 1px solid var(--card-border);
+      padding: 0.5rem 0.75rem;
+      border-radius: 8px;
+      margin-bottom: 1rem;
+      font-size: 0.8rem;
+    }
+
+    /* Action Buttons */
+    .actions {
+      display: flex;
+      gap: 0.75rem;
+      margin-top: 1.25rem;
+    }
+
+    .btn {
+      flex: 1;
+      padding: 0.85rem 1rem;
+      border-radius: 10px;
+      font-size: 0.95rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      border: none;
+      transition: all 0.2s;
+    }
+
+    .btn-preview {
+      background: rgba(56, 189, 248, 0.15);
+      color: var(--primary);
+      border: 1px solid var(--primary);
+    }
+
+    .btn-preview:hover {
+      background: var(--primary);
+      color: #0f172a;
+      box-shadow: 0 4px 14px rgba(56, 189, 248, 0.3);
+    }
+
+    .btn-print {
+      background: var(--accent);
+      color: #064e3b;
+    }
+
+    .btn-print:hover {
+      background: var(--accent-hover);
+      color: #ffffff;
+      box-shadow: 0 4px 14px rgba(16, 185, 129, 0.3);
+    }
+
+    .btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+      box-shadow: none !important;
+    }
+
+    /* Receipt Simulator */
+    .preview-card {
+      position: sticky;
+      top: 1.5rem;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .preview-header {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 1rem;
+    }
+
+    .preview-header h2 {
+      font-size: 1.1rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .preview-metrics {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      background: rgba(15, 23, 42, 0.6);
+      padding: 0.25rem 0.6rem;
+      border-radius: 6px;
+      border: 1px solid var(--card-border);
+    }
+
+    .receipt-container {
+      width: 100%;
+      max-width: 420px;
+      display: flex;
+      justify-content: center;
+      padding: 1rem 0;
+      background: rgba(0, 0, 0, 0.25);
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.05);
+      min-height: 400px;
+      align-items: flex-start;
+      overflow-y: auto;
+      max-height: calc(100vh - 180px);
+    }
+
+    /* Receipt Paper Aesthetic */
+    .receipt-paper {
+      width: 384px;
+      background: var(--paper-bg);
+      color: #111;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6), 0 0 1px rgba(0, 0, 0, 0.3);
+      position: relative;
+      filter: drop-shadow(0 4px 12px rgba(0,0,0,0.5));
+    }
+
+    .receipt-paper::before,
+    .receipt-paper::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 8px;
+      background-size: 12px 8px;
+    }
+
+    .receipt-paper::before {
+      top: -8px;
+      background-image: radial-gradient(circle at 6px -2px, transparent 6px, var(--paper-bg) 6px);
+    }
+
+    .receipt-paper::after {
+      bottom: -8px;
+      background-image: radial-gradient(circle at 6px 10px, transparent 6px, var(--paper-bg) 6px);
+    }
+
+    .receipt-img {
+      display: block;
+      width: 384px;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+
+    .receipt-empty {
+      padding: 3rem 1.5rem;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.9rem;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    .receipt-empty-icon {
+      font-size: 3rem;
+      opacity: 0.5;
+    }
+
+    /* Toast Notification */
+    .toast-container {
+      position: fixed;
+      bottom: 1.5rem;
+      right: 1.5rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      z-index: 1000;
+    }
+
+    .toast {
+      background: var(--card-bg);
+      color: var(--text);
+      border: 1px solid var(--card-border);
+      border-radius: 8px;
+      padding: 0.75rem 1.25rem;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+      font-size: 0.9rem;
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      animation: slideIn 0.25s ease-out;
+    }
+
+    .toast.success { border-color: var(--accent); }
+    .toast.error { border-color: var(--danger); }
+    .toast.info { border-color: var(--primary); }
+
+    @keyframes slideIn {
+      from { transform: translateY(20px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+
+    .spinner {
+      width: 16px;
+      height: 16px;
+      border: 2px solid rgba(255, 255, 255, 0.3);
+      border-top-color: currentColor;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    /* Status Modal Styles */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.75);
+      backdrop-filter: blur(8px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 2000;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+      padding: 1rem;
+    }
+
+    .modal-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .modal-dialog {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 20px;
+      width: 100%;
+      max-width: 500px;
+      box-shadow: 0 25px 60px rgba(0, 0, 0, 0.6);
+      transform: scale(0.95);
+      transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+      overflow: hidden;
+    }
+
+    .modal-backdrop.open .modal-dialog {
+      transform: scale(1);
+    }
+
+    .modal-header {
+      padding: 1.25rem 1.5rem;
+      border-bottom: 1px solid var(--card-border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: rgba(15, 23, 42, 0.3);
+    }
+
+    .modal-header h3 {
+      font-size: 1.15rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .modal-close {
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      font-size: 1.4rem;
+      cursor: pointer;
+      line-height: 1;
+      padding: 0.2rem;
+      transition: color 0.15s;
+    }
+
+    .modal-close:hover {
+      color: #fff;
+    }
+
+    .modal-body {
+      padding: 1.25rem 1.5rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+    }
+
+    /* Signal Hero Card */
+    .signal-card {
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 1rem 1.25rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+
+    .signal-card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .signal-val-box {
+      display: flex;
+      align-items: baseline;
+      gap: 0.4rem;
+    }
+
+    .signal-dbm {
+      font-size: 1.8rem;
+      font-weight: 800;
+      font-family: ui-monospace, SFMono-Regular, monospace;
+      color: var(--primary);
+    }
+
+    .signal-unit {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+    }
+
+    /* Signal Meter (4 Bars) */
+    .signal-meter {
+      display: flex;
+      align-items: flex-end;
+      gap: 4px;
+      height: 24px;
+      padding: 2px 0;
+    }
+
+    .signal-bar {
+      width: 6px;
+      background: rgba(255, 255, 255, 0.15);
+      border-radius: 2px;
+      transition: background 0.3s;
+    }
+
+    .signal-bar.bar-1 { height: 8px; }
+    .signal-bar.bar-2 { height: 13px; }
+    .signal-bar.bar-3 { height: 18px; }
+    .signal-bar.bar-4 { height: 24px; }
+
+    .signal-bar.active { background: var(--accent); }
+    .signal-bar.active.warn { background: var(--warning); }
+    .signal-bar.active.danger { background: var(--danger); }
+
+    .signal-quality-badge {
+      font-size: 0.8rem;
+      font-weight: 700;
+      padding: 0.25rem 0.6rem;
+      border-radius: 6px;
+      display: inline-block;
+    }
+
+    .signal-quality-badge.good { background: rgba(16, 185, 129, 0.15); color: var(--accent); }
+    .signal-quality-badge.fair { background: rgba(56, 189, 248, 0.15); color: var(--primary); }
+    .signal-quality-badge.warn { background: rgba(245, 158, 11, 0.15); color: var(--warning); }
+    .signal-quality-badge.bad { background: rgba(239, 68, 68, 0.15); color: var(--danger); }
+
+    .signal-advice {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      line-height: 1.4;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+      padding-top: 0.65rem;
+    }
+
+    /* Status Info Grid */
+    .status-info-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.75rem;
+    }
+
+    .status-tile {
+      background: rgba(15, 23, 42, 0.4);
+      border: 1px solid rgba(255, 255, 255, 0.05);
+      border-radius: 10px;
+      padding: 0.75rem 0.9rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+    }
+
+    .status-tile-label {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      font-weight: 600;
+      letter-spacing: 0.5px;
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+    }
+
+    .status-tile-val {
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: #f1f5f9;
+    }
+
+    .modal-footer {
+      padding: 1rem 1.5rem;
+      border-top: 1px solid var(--card-border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: rgba(15, 23, 42, 0.3);
+    }
+
+    .modal-footer-info {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <div class="brand-icon">🖨️</div>
+        <div class="brand-title">
+          <h1>MXW01 Thermal Print Studio</h1>
+          <p>Beelink Mini PC • Bluetooth 58mm (384 dots)</p>
+        </div>
+      </div>
+      <div class="status-card" id="statusCard" onclick="openStatusModal()" title="Clicca per info dettagliate su segnale Bluetooth, batteria e sensori">
+        <div class="status-dot" id="statusDot"></div>
+        <span id="statusText">Controllo stato...</span>
+        <span class="status-rssi-pill" id="statusRssiPill" style="display: none;">📡 <span id="headerRssiVal">--</span> dBm</span>
+        <button class="btn-refresh" title="Aggiorna subito stato" id="btnRefreshStatus" onclick="event.stopPropagation(); checkStatus();">↻</button>
+      </div>
+    </header>
+
+    <div class="grid">
+      <!-- Left: Editor & Controls -->
+      <div class="card">
+        <div class="tabs">
+          <button class="tab-btn active" data-tab="markdown">📝 Markdown</button>
+          <button class="tab-btn" data-tab="text">📄 Testo Normale</button>
+          <button class="tab-btn" data-tab="image">📷 Foto & Immagine</button>
+        </div>
+
+        <!-- Markdown Tab -->
+        <div class="tab-pane active" id="pane-markdown">
+          <div class="presets-bar">
+            <span>Modelli rapidi:</span>
+            <span class="preset-pill" onclick="loadPreset('spesa')">🛒 Lista Spesa</span>
+            <span class="preset-pill" onclick="loadPreset('todo')">📋 To-Do</span>
+            <span class="preset-pill" onclick="loadPreset('memo')">💡 Promemoria</span>
+            <span class="preset-pill" onclick="loadPreset('love')">❤️ Messaggino</span>
+          </div>
+
+          <div class="toolbar">
+            <button class="tool-btn" onclick="insertMd('# ', '')">H1</button>
+            <button class="tool-btn" onclick="insertMd('## ', '')">H2</button>
+            <button class="tool-btn" onclick="insertMd('**', '**')"><b>B</b></button>
+            <button class="tool-btn" onclick="insertMd('*', '*')"><i>I</i></button>
+            <button class="tool-btn" onclick="insertMd('~~', '~~')"><s>S</s></button>
+            <button class="tool-btn" onclick="insertMd('`', '`')">Code</button>
+            <button class="tool-btn" onclick="insertMd('- [ ] ', '')">☑ Task</button>
+            <button class="tool-btn" onclick="insertMd('- ', '')">• Lista</button>
+            <button class="tool-btn" onclick="insertMd('> ', '')">Quote</button>
+            <button class="tool-btn" onclick="insertMd('\n---\n', '')">── Riga</button>
+            <button class="tool-btn" onclick="insertMd('🛒 ', '')">🛒</button>
+            <button class="tool-btn" onclick="insertMd('☕ ', '')">☕</button>
+            <button class="tool-btn" onclick="insertMd('🔥 ', '')">🔥</button>
+            <button class="tool-btn" onclick="insertMd('❤️ ', '')">❤️</button>
+          </div>
+
+          <textarea id="mdInput" placeholder="# Titolo Scontrino&#10;&#10;Scrivi qui in Markdown...&#10;- [ ] Compra latte 🥛&#10;- [ ] Prova stampa emoji 🔥&#10;&#10;**Nota:** Caratteri nitidi e simboli inclusi!"></textarea>
+
+          <div class="options-row">
+            <div class="control-group">
+              <label>Dimensione Font (<span id="mdSizeVal">24</span>px)</label>
+              <input type="range" id="mdSize" min="16" max="40" value="24" oninput="document.getElementById('mdSizeVal').innerText=this.value">
+            </div>
+            <div class="control-group">
+              <label>Allineamento</label>
+              <select id="mdAlign">
+                <option value="left" selected>Sinistra</option>
+                <option value="center">Centro</option>
+                <option value="right">Destra</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Text Tab -->
+        <div class="tab-pane" id="pane-text">
+          <textarea id="textInput" placeholder="Inserisci qui il testo puro da stampare...&#10;Supporta emoji: 🚀 🛒 👍 🎉 ❤️"></textarea>
+
+          <div class="options-row">
+            <div class="control-group">
+              <label>Dimensione Font (<span id="textSizeVal">24</span>px)</label>
+              <input type="range" id="textSize" min="16" max="48" value="24" oninput="document.getElementById('textSizeVal').innerText=this.value">
+            </div>
+            <div class="control-group">
+              <label>Allineamento</label>
+              <select id="textAlign">
+                <option value="left" selected>Sinistra</option>
+                <option value="center">Centro</option>
+                <option value="right">Destra</option>
+              </select>
+            </div>
+            <div class="control-group">
+              <label>Font</label>
+              <select id="textFont">
+                <option value="dejavu" selected>DejaVu Sans (Predefinito)</option>
+                <option value="mono">DejaVu Sans Mono</option>
+                <option value="symbola">Symbola (Emoji special)</option>
+              </select>
+            </div>
+          </div>
+          <div class="options-row" style="margin-top: -0.5rem;">
+            <label class="checkbox-label">
+              <input type="checkbox" id="textBold"> Grassetto (Bold)
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="textMono"> Monospazio (Mono)
+            </label>
+          </div>
+        </div>
+
+        <!-- Image Tab -->
+        <div class="tab-pane" id="pane-image">
+          <div class="dropzone" id="dropzone">
+            <div class="dropzone-icon">🖼️</div>
+            <p>Trascina un'immagine qui, clicca per scegliere o <b>incolla con Ctrl+V</b></p>
+            <span>PNG, JPEG, WebP (Verrà convertita a 384px con dithering termico)</span>
+            <div class="dropzone-actions">
+              <button type="button" class="tool-btn" onclick="document.getElementById('fileInput').click()">📁 Scegli file</button>
+              <button type="button" class="tool-btn" onclick="document.getElementById('cameraInput').click()">📷 Scatta foto</button>
+            </div>
+            <input type="file" id="fileInput" accept="image/*" style="display: none">
+            <input type="file" id="cameraInput" accept="image/*" capture="environment" style="display: none">
+          </div>
+
+          <div class="img-info-badge" id="imgInfoBadge" style="display: none;">
+            <span id="imgInfoText">Nessuna immagine</span>
+            <button class="tool-btn" style="padding: 0.2rem 0.5rem;" onclick="clearImage()">Rimuovi</button>
+          </div>
+
+          <div class="options-row">
+            <div class="control-group">
+              <label>Algoritmo Dithering</label>
+              <select id="imgDither">
+                <option value="stucki" selected>Stucki (Consigliato per Foto)</option>
+                <option value="floyd-steinberg">Floyd-Steinberg</option>
+                <option value="atkinson">Atkinson (Stile Mac Retrò)</option>
+                <option value="jarvis">Jarvis (Dettagliato)</option>
+                <option value="burkes">Burkes</option>
+                <option value="sierra">Sierra</option>
+                <option value="bayer">Bayer (Matrice geometrica)</option>
+                <option value="blue-noise">Blue Noise (Puntinato fine)</option>
+                <option value="halftone">Halftone (Retinatura giornale)</option>
+                <option value="threshold">Threshold (Netto B/N per loghi)</option>
+              </select>
+            </div>
+            <div class="control-group">
+              <label>Nitidezza (<span id="imgSharpenVal">100</span>%)</label>
+              <input type="range" id="imgSharpen" min="0" max="200" step="10" value="100" oninput="document.getElementById('imgSharpenVal').innerText=this.value">
+            </div>
+            <div class="control-group">
+              <label>Gamma (<span id="imgGammaVal">1.3</span>)</label>
+              <input type="range" id="imgGamma" min="0.5" max="2.5" step="0.1" value="1.3" oninput="document.getElementById('imgGammaVal').innerText=this.value">
+            </div>
+          </div>
+          <div class="options-row" style="margin-top: -0.5rem;">
+            <label class="checkbox-label">
+              <input type="checkbox" id="imgRotate" checked> Ruota orizzontale se panoramica (sfrutta tutta la larghezza)
+            </label>
+          </div>
+        </div>
+
+        <!-- Common Paper Feed Control -->
+        <div class="options-row" style="margin-top: 1rem;">
+          <div class="control-group" style="grid-column: 1 / -1;">
+            <label>Avanzamento Carta Finale (<span id="feedVal">40</span> righe • ~<span id="feedMm">5.0</span> mm)</label>
+            <input type="range" id="feedInput" min="0" max="100" value="40" oninput="updateFeedDisplay(this.value)">
+          </div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="actions">
+          <button class="btn btn-preview" id="btnPreview" onclick="generatePreview()">
+            <span>👁️</span> Anteprima
+          </button>
+          <button class="btn btn-print" id="btnPrint" onclick="executePrint()">
+            <span>🖨️</span> Stampa Scontrino
+          </button>
+        </div>
+      </div>
+
+      <!-- Right: Real-time Thermal Receipt Preview -->
+      <div class="card preview-card">
+        <div class="preview-header">
+          <h2>Simulatore Scontrino</h2>
+          <div class="preview-metrics" id="previewMetrics">384 px (48 mm)</div>
+        </div>
+
+        <div class="receipt-container">
+          <div class="receipt-paper" id="receiptPaper">
+            <div class="receipt-empty" id="receiptEmpty">
+              <div class="receipt-empty-icon">🧾</div>
+              <p>Nessuna anteprima generata.</p>
+              <span style="font-size: 0.8rem; opacity: 0.7;">Inserisci del testo, markdown o una foto e premi <b>Anteprima</b> per visualizzare lo scontrino esatto a 203 DPI.</span>
+            </div>
+            <img id="receiptImg" class="receipt-img" style="display: none;" alt="Anteprima scontrino termico">
+          </div>
+        </div>
+
+        <div style="width: 100%; display: flex; justify-content: flex-end; margin-top: 0.75rem;">
+          <button class="tool-btn" id="btnDownloadPreview" style="display: none;" onclick="downloadPreview()">💾 Scarica PNG</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Status & Diagnostics Modal -->
+  <div class="modal-backdrop" id="statusModal" onclick="closeStatusModal(event)">
+    <div class="modal-dialog" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3><span>🖨️</span> Stato Stampante MXW01</h3>
+        <button class="modal-close" onclick="closeStatusModal()">&times;</button>
+      </div>
+
+      <div class="modal-body">
+        <!-- Bluetooth Signal Hero Card -->
+        <div class="signal-card">
+          <div class="signal-card-top">
+            <div>
+              <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase; font-weight: 700; margin-bottom: 2px;">Segnale Bluetooth (RSSI)</div>
+              <div class="signal-val-box">
+                <span class="signal-dbm" id="modalRssi">--</span>
+                <span class="signal-unit">dBm</span>
+              </div>
+            </div>
+            <div style="text-align: right;">
+              <div class="signal-meter" id="modalSignalBars">
+                <div class="signal-bar bar-1"></div>
+                <div class="signal-bar bar-2"></div>
+                <div class="signal-bar bar-3"></div>
+                <div class="signal-bar bar-4"></div>
+              </div>
+              <span class="signal-quality-badge fair" id="modalSignalQuality" style="margin-top: 4px;">In lettura...</span>
+            </div>
+          </div>
+          <div class="signal-advice" id="modalSignalAdvice">
+            Calcolo distanza dal Beelink in corso...
+          </div>
+        </div>
+
+        <!-- Hardware & Sensor Metrics -->
+        <div class="status-info-grid">
+          <div class="status-tile">
+            <span class="status-tile-label">🔋 Batteria</span>
+            <span class="status-tile-val" id="modalBattery">100% (In carica ⚡)</span>
+          </div>
+          <div class="status-tile">
+            <span class="status-tile-label">🌡️ Testina Termica</span>
+            <span class="status-tile-val" id="modalTemp">20 °C</span>
+          </div>
+          <div class="status-tile">
+            <span class="status-tile-label">📜 Carta Termica</span>
+            <span class="status-tile-val" id="modalPaper">Presente (OK)</span>
+          </div>
+          <div class="status-tile">
+            <span class="status-tile-label">🚪 Coperchio / Sportello</span>
+            <span class="status-tile-val" id="modalCover">Chiuso</span>
+          </div>
+          <div class="status-tile">
+            <span class="status-tile-label">📡 Connessione BLE</span>
+            <span class="status-tile-val" id="modalBleStatus">Attiva (Persistente)</span>
+          </div>
+          <div class="status-tile">
+            <span class="status-tile-label">⏱️ Keepalive</span>
+            <span class="status-tile-val" style="color: var(--accent);">Ogni 60s (No Sleep)</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <div class="modal-footer-info" id="modalLastUpdate">Aggiornato: --:--:--</div>
+        <div style="display: flex; gap: 0.5rem;">
+          <button class="tool-btn" id="modalBtnRefresh" onclick="refreshStatusFromModal()">↻ Aggiorna ora</button>
+          <button class="tool-btn" onclick="closeStatusModal()">Chiudi</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script>
+    let activeTab = 'markdown';
+    let loadedImageBase64 = null;
+    let lastPreviewUrl = null;
+    let latestStatus = null;
+
+    // Tab switcher
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+        btn.classList.add('active');
+        activeTab = btn.getAttribute('data-tab');
+        document.getElementById(`pane-${activeTab}`).classList.add('active');
+      });
+    });
+
+    function updateFeedDisplay(val) {
+      document.getElementById('feedVal').innerText = val;
+      document.getElementById('feedMm').innerText = (val / 8.0).toFixed(1);
+    }
+
+    // Markdown insertion helper
+    function insertMd(prefix, suffix) {
+      const textarea = document.getElementById('mdInput');
+      const start = textarea.selectionStart;
+      const end = textarea.selectionEnd;
+      const text = textarea.value;
+      const selection = text.substring(start, end);
+      textarea.value = text.substring(0, start) + prefix + selection + suffix + text.substring(end);
+      textarea.focus();
+      textarea.selectionStart = start + prefix.length;
+      textarea.selectionEnd = end + prefix.length;
+    }
+
+    // Presets
+    const presets = {
+      spesa: `# 🛒 Lista della Spesa\n<!-- align: center -->\n---\n<!-- align: left -->\n- [ ] Latte scremato 🥛\n- [ ] Pane integrale 🍞\n- [ ] Uova biologiche 🥚\n- [ ] Frutta di stagione 🍎\n- [ ] Caffè in chicchi ☕\n\n---\n*Buona giornata!* ❤️`,
+      todo: `# 📋 Attività di Oggi\n<!-- align: center -->\n---\n<!-- align: left -->\n- [ ] Controlla server Beelink 💻\n- [ ] Verifica automazioni Home Assistant 🏠\n- [ ] Spedizione pacchi 📦\n- [ ] Allenamento sera 🏃‍♂️\n\n> "Un passo alla volta."`,
+      memo: `# 💡 PROMEMORIA RAPIDO\n<!-- align: center -->\n---\n<!-- align: left -->\nAppuntamento dal dentista alle 16:30.\nRicordati la cartella clinica e le chiavi!\n\n<!-- align: right -->\n*Trifase Lab*`,
+      love: `<!-- align: center -->\n# ❤️ Ciao Amore! ❤️\n\nTi lascio questo piccolo promemoria stampato dal Beelink...\n\nSei speciale e ti amo tantissimo!\n\n🧸 🥐 ☕ 🌟`
+    };
+
+    function loadPreset(key) {
+      if (presets[key]) {
+        document.getElementById('mdInput').value = presets[key];
+        showToast("Modello caricato!", "info");
+        generatePreview();
+      }
+    }
+
+    // Dropzone & File Handling
+    const dropzone = document.getElementById('dropzone');
+    const fileInput = document.getElementById('fileInput');
+    const cameraInput = document.getElementById('cameraInput');
+
+    ['dragenter', 'dragover'].forEach(eventName => {
+      dropzone.addEventListener(eventName, (e) => { e.preventDefault(); dropzone.classList.add('dragover'); }, false);
+    });
+    ['dragleave', 'drop'].forEach(eventName => {
+      dropzone.addEventListener(eventName, (e) => { e.preventDefault(); dropzone.classList.remove('dragover'); }, false);
+    });
+
+    dropzone.addEventListener('drop', (e) => {
+      if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+        processImageFile(e.dataTransfer.files[0]);
+      }
+    });
+
+    fileInput.addEventListener('change', (e) => {
+      if (e.target.files && e.target.files[0]) processImageFile(e.target.files[0]);
+    });
+    cameraInput.addEventListener('change', (e) => {
+      if (e.target.files && e.target.files[0]) processImageFile(e.target.files[0]);
+    });
+
+    // Paste from clipboard support
+    window.addEventListener('paste', (e) => {
+      const items = (e.clipboardData || e.originalEvent.clipboardData).items;
+      for (const item of items) {
+        if (item.type.indexOf('image') === 0) {
+          const file = item.getAsFile();
+          processImageFile(file);
+          document.querySelector('[data-tab="image"]').click();
+          showToast("Immagine incollata dagli appunti!", "info");
+          break;
+        }
+      }
+    });
+
+    function processImageFile(file) {
+      if (!file.type.startsWith('image/')) {
+        showToast("Seleziona un file immagine valido", "error");
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        loadedImageBase64 = e.target.result;
+        const img = new Image();
+        img.onload = () => {
+          document.getElementById('imgInfoText').innerText = `📷 ${file.name || 'Immagine'} (${img.width}×${img.height} px, ${(file.size/1024).toFixed(0)} KB)`;
+          document.getElementById('imgInfoBadge').style.display = 'flex';
+          generatePreview();
+        };
+        img.src = loadedImageBase64;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function clearImage() {
+      loadedImageBase64 = null;
+      document.getElementById('imgInfoBadge').style.display = 'none';
+      fileInput.value = '';
+      cameraInput.value = '';
+      document.getElementById('receiptEmpty').style.display = 'flex';
+      document.getElementById('receiptImg').style.display = 'none';
+      document.getElementById('btnDownloadPreview').style.display = 'none';
+    }
+
+    // Build Payload
+    function getJobPayload() {
+      const feed = parseInt(document.getElementById('feedInput').value, 10);
+      if (activeTab === 'markdown') {
+        const text = document.getElementById('mdInput').value.trim();
+        if (!text) {
+          showToast("Inserisci del testo Markdown", "error");
+          return null;
+        }
+        return {
+          type: "markdown",
+          content: text,
+          size: parseInt(document.getElementById('mdSize').value, 10),
+          align: document.getElementById('mdAlign').value,
+          feed: feed
+        };
+      } else if (activeTab === 'text') {
+        const text = document.getElementById('textInput').value.trim();
+        if (!text) {
+          showToast("Inserisci del testo normale", "error");
+          return null;
+        }
+        return {
+          type: "text",
+          content: text,
+          size: parseInt(document.getElementById('textSize').value, 10),
+          align: document.getElementById('textAlign').value,
+          font: document.getElementById('textFont').value,
+          bold: document.getElementById('textBold').checked,
+          mono: document.getElementById('textMono').checked,
+          feed: feed
+        };
+      } else if (activeTab === 'image') {
+        if (!loadedImageBase64) {
+          showToast("Carica o incolla prima un'immagine", "error");
+          return null;
+        }
+        return {
+          type: "image",
+          content: loadedImageBase64,
+          dither: document.getElementById('imgDither').value,
+          sharpen: parseFloat(document.getElementById('imgSharpen').value),
+          gamma: parseFloat(document.getElementById('imgGamma').value),
+          rotate: document.getElementById('imgRotate').checked,
+          feed: feed
+        };
+      }
+    }
+
+    // Generate Preview
+    async function generatePreview() {
+      const payload = getJobPayload();
+      if (!payload) return;
+
+      const btn = document.getElementById('btnPreview');
+      const originalText = btn.innerHTML;
+      btn.innerHTML = `<span class="spinner"></span> Generazione...`;
+      btn.disabled = true;
+
+      try {
+        const res = await fetch('/preview/json', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (!res.ok) {
+          const err = await res.json();
+          throw new Error(err.detail || 'Errore durante la generazione dell\'anteprima');
+        }
+        const data = await res.json();
+        const img = document.getElementById('receiptImg');
+        img.src = data.preview;
+        lastPreviewUrl = data.preview;
+        img.style.display = 'block';
+        document.getElementById('receiptEmpty').style.display = 'none';
+        document.getElementById('previewMetrics').innerText = `48 mm × ${data.height_cm} cm (${data.width}×${data.height} px)`;
+        document.getElementById('btnDownloadPreview').style.display = 'inline-block';
+      } catch (e) {
+        showToast(e.message, 'error');
+      } finally {
+        btn.innerHTML = originalText;
+        btn.disabled = false;
+      }
+    }
+
+    // Execute Print
+    async function executePrint() {
+      const payload = getJobPayload();
+      if (!payload) return;
+
+      if (!confirm("Inviare il lavoro di stampa alla stampante termica MXW01?")) return;
+
+      const btn = document.getElementById('btnPrint');
+      const originalText = btn.innerHTML;
+      btn.innerHTML = `<span class="spinner"></span> Stampa in corso...`;
+      btn.disabled = true;
+
+      try {
+        const res = await fetch('/print/json', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (!res.ok) {
+          const err = await res.json();
+          throw new Error(err.detail || 'Errore durante la stampa');
+        }
+        showToast("✅ Scontrino stampato con successo!", "success");
+        checkStatus();
+      } catch (e) {
+        showToast(`❌ Errore stampa: ${e.message}`, 'error');
+      } finally {
+        btn.innerHTML = originalText;
+        btn.disabled = false;
+      }
+    }
+
+    function downloadPreview() {
+      if (!lastPreviewUrl) return;
+      const a = document.createElement('a');
+      a.href = lastPreviewUrl;
+      a.download = `scontrino_${new Date().toISOString().slice(0,19).replace(/[:T]/g, '-')}.png`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    }
+
+    // Status Checker & Modal
+    async function checkStatus(isFromModal = false) {
+      const dot = document.getElementById('statusDot');
+      const text = document.getElementById('statusText');
+      const rssiPill = document.getElementById('statusRssiPill');
+      const headerRssi = document.getElementById('headerRssiVal');
+
+      try {
+        const res = await fetch('/status');
+        if (!res.ok) throw new Error('Offline');
+        const st = await res.json();
+        latestStatus = st;
+
+        if (st.out_of_paper) {
+          dot.className = 'status-dot busy';
+          text.innerText = 'Carta esaurita';
+        } else if (st.cover_open) {
+          dot.className = 'status-dot busy';
+          text.innerText = 'Coperchio aperto';
+        } else if (st.battery_low) {
+          dot.className = 'status-dot busy';
+          text.innerText = 'Batteria scarica';
+        } else if (st.printing) {
+          dot.className = 'status-dot busy';
+          text.innerText = 'In stampa...';
+        } else {
+          dot.className = 'status-dot online';
+          text.innerText = 'Pronta (Connessa)';
+        }
+
+        if (st.rssi !== null && st.rssi !== undefined) {
+          headerRssi.innerText = st.rssi;
+          rssiPill.style.display = 'inline-flex';
+        } else {
+          rssiPill.style.display = 'none';
+        }
+
+        updateModalData(st);
+      } catch (e) {
+        dot.className = 'status-dot offline';
+        text.innerText = 'Standby / Disconnessa';
+        rssiPill.style.display = 'none';
+        latestStatus = null;
+        updateModalData({ online: false });
+      }
+    }
+
+    function updateModalData(st) {
+      const nowStr = new Date().toLocaleTimeString();
+      document.getElementById('modalLastUpdate').innerText = `Aggiornato: ${nowStr}`;
+
+      if (!st || !st.online) {
+        document.getElementById('modalRssi').innerText = '--';
+        document.getElementById('modalSignalQuality').innerText = 'Disconnessa / Standby';
+        document.getElementById('modalSignalQuality').className = 'signal-quality-badge bad';
+        document.getElementById('modalSignalAdvice').innerText = 'La stampante non risponde. Premi il tasto fisico di accensione per riattivare la trasmissione BLE.';
+        document.getElementById('modalBleStatus').innerText = 'Disconnessa (Offline)';
+        document.getElementById('modalBleStatus').style.color = 'var(--danger)';
+        document.getElementById('modalBattery').innerText = 'Sconosciuto';
+        document.getElementById('modalTemp').innerText = '--';
+        document.getElementById('modalPaper').innerText = 'Sconosciuto';
+        document.getElementById('modalCover').innerText = 'Sconosciuto';
+        renderSignalBars(0);
+        return;
+      }
+
+      // Signal RSSI
+      const rssi = st.rssi;
+      document.getElementById('modalRssi').innerText = rssi !== null ? rssi : '--';
+      const bars = st.signal_bars || 0;
+      renderSignalBars(bars);
+
+      const qBadge = document.getElementById('modalSignalQuality');
+      qBadge.innerText = st.signal_quality || 'OK';
+      if (bars >= 3) qBadge.className = 'signal-quality-badge good';
+      else if (bars === 2) qBadge.className = 'signal-quality-badge fair';
+      else if (bars === 1) qBadge.className = 'signal-quality-badge warn';
+      else qBadge.className = 'signal-quality-badge bad';
+
+      document.getElementById('modalSignalAdvice').innerText = st.signal_advice || 'Segnale stabile.';
+
+      // Battery & Power
+      const batLvl = st.battery_level !== undefined ? st.battery_level : 100;
+      if (st.battery_low) {
+        document.getElementById('modalBattery').innerHTML = `<span style="color: var(--danger);">🪫 Scarica (${batLvl}%)</span>`;
+      } else if (batLvl >= 95) {
+        document.getElementById('modalBattery').innerHTML = `<span style="color: var(--accent);">🔋 ${batLvl}% (Alimentatore collegato ⚡)</span>`;
+      } else {
+        document.getElementById('modalBattery').innerHTML = `🔋 ${batLvl}%`;
+      }
+
+      // Temperature
+      const temp = st.temperature !== undefined ? `${st.temperature} °C` : '20 °C';
+      if (st.overheat) {
+        document.getElementById('modalTemp').innerHTML = `<span style="color: var(--danger);">🔥 ${temp} (Surriscaldata)</span>`;
+      } else {
+        document.getElementById('modalTemp').innerHTML = `${temp} (Normale)`;
+      }
+
+      // Paper
+      if (st.out_of_paper) {
+        document.getElementById('modalPaper').innerHTML = `<span style="color: var(--danger);">⚠️ Esaurita</span>`;
+      } else {
+        document.getElementById('modalPaper').innerHTML = `<span style="color: var(--accent);">Presente (OK)</span>`;
+      }
+
+      // Cover
+      if (st.cover_open) {
+        document.getElementById('modalCover').innerHTML = `<span style="color: var(--danger);">🚪 Aperto</span>`;
+      } else {
+        document.getElementById('modalCover').innerHTML = `<span style="color: var(--accent);">Chiuso</span>`;
+      }
+
+      document.getElementById('modalBleStatus').innerText = 'Attiva (Connessa)';
+      document.getElementById('modalBleStatus').style.color = 'var(--accent)';
+    }
+
+    function renderSignalBars(activeCount) {
+      const container = document.getElementById('modalSignalBars');
+      const barElements = container.querySelectorAll('.signal-bar');
+      barElements.forEach((bar, idx) => {
+        bar.className = `signal-bar bar-${idx + 1}`;
+        if (idx < activeCount) {
+          bar.classList.add('active');
+          if (activeCount <= 1) bar.classList.add('danger');
+          else if (activeCount === 2) bar.classList.add('warn');
+        }
+      });
+    }
+
+    function openStatusModal() {
+      document.getElementById('statusModal').classList.add('open');
+      checkStatus(true);
+    }
+
+    function closeStatusModal(e) {
+      if (e && e.target !== e.currentTarget && !e.target.classList.contains('modal-close')) return;
+      document.getElementById('statusModal').classList.remove('open');
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeStatusModal();
+    });
+
+    async function refreshStatusFromModal() {
+      const btn = document.getElementById('modalBtnRefresh');
+      const oldHtml = btn.innerHTML;
+      btn.innerHTML = `<span class="spinner"></span> Aggiornamento...`;
+      btn.disabled = true;
+      await checkStatus(true);
+      btn.innerHTML = oldHtml;
+      btn.disabled = false;
+    }
+
+    document.getElementById('btnRefreshStatus').addEventListener('click', () => checkStatus());
+
+    // Toast Notifications
+    function showToast(msg, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      toast.className = `toast ${type}`;
+      toast.innerHTML = msg;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(20px)';
+        toast.style.transition = 'all 0.3s ease-out';
+        setTimeout(() => toast.remove(), 300);
+      }, 4000);
+    }
+
+    // Initial check
+    checkStatus();
+  </script>
+</body>
+</html>
