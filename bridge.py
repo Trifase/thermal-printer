@@ -239,36 +239,63 @@ def get_bluetooth_info(mac: str = PRINTER_MAC) -> dict:
         "signal_advice": "Informazione non disponibile",
         "connected": False,
     }
+    # 1. Query real-time HCI connection RSSI from active LE link
     try:
-        out = subprocess.check_output(["bluetoothctl", "info", mac], text=True, timeout=1.5)
-        if "Connected: yes" in out:
-            info["connected"] = True
-        m = re.search(r"RSSI:\s*(?:0x[0-9a-fA-F]+\s*)?\((-?\d+)\)", out)
+        con_out = subprocess.check_output(["hcitool", "con"], text=True, timeout=1.0)
+        m = re.search(rf"<\s*LE\s+{re.escape(mac)}\s+handle\s+(\d+)", con_out, re.IGNORECASE)
         if m:
-            rssi = int(m.group(1))
-            info["rssi"] = rssi
-            if rssi >= -60:
-                info["signal_bars"] = 4
-                info["signal_quality"] = "Eccellente"
-                info["signal_advice"] = "La stampante è molto vicina al Beelink, connessione ideale."
-            elif rssi >= -70:
-                info["signal_bars"] = 3
-                info["signal_quality"] = "Buono"
-                info["signal_advice"] = "Segnale forte e stabile per stampe rapide."
-            elif rssi >= -80:
-                info["signal_bars"] = 2
-                info["signal_quality"] = "Discreto"
-                info["signal_advice"] = "Connessione stabile ma limite consigliato. Evita di allontanarla ulteriormente."
-            elif rssi >= -90:
-                info["signal_bars"] = 1
-                info["signal_quality"] = "Debole"
-                info["signal_advice"] = "Segnale debole! Potrebbe verificarsi ritardo o disconnessione; avvicinala al Beelink."
-            else:
-                info["signal_bars"] = 0
-                info["signal_quality"] = "Critico"
-                info["signal_advice"] = "La stampante è troppo lontana dal Beelink, rischio caduta connessione."
+            info["connected"] = True
+            handle = int(m.group(1))
+            h_low = f"0x{handle & 0xFF:02x}"
+            h_high = f"0x{(handle >> 8) & 0xFF:02x}"
+            cmd_out = subprocess.check_output(
+                ["hcitool", "cmd", "0x05", "0x0005", h_low, h_high], text=True, timeout=1.0
+            )
+            event_match = re.search(
+                r"01\s+05\s+14\s+00\s+[0-9a-fA-F]{2}\s+[0-9a-fA-F]{2}\s+([0-9a-fA-F]{2})", cmd_out
+            )
+            if event_match:
+                val = int(event_match.group(1), 16)
+                rssi = val - 256 if val > 127 else val
+                info["rssi"] = rssi
     except Exception as e:
-        log.debug("Failed to read bluetooth info: %s", e)
+        log.debug("Live HCI RSSI query failed: %s", e)
+
+    # 2. Fallback to bluetoothctl info
+    if info["rssi"] is None:
+        try:
+            out = subprocess.check_output(["bluetoothctl", "info", mac], text=True, timeout=1.5)
+            if "Connected: yes" in out:
+                info["connected"] = True
+            m = re.search(r"RSSI:\s*(?:0x[0-9a-fA-F]+\s*)?\((-?\d+)\)", out)
+            if m:
+                info["rssi"] = int(m.group(1))
+        except Exception:
+            pass
+
+    if info["rssi"] is not None:
+        rssi = info["rssi"]
+        if rssi >= -60:
+            info["signal_bars"] = 4
+            info["signal_quality"] = "Eccellente"
+            info["signal_advice"] = "La stampante è molto vicina al Beelink, segnale perfetto."
+        elif rssi >= -70:
+            info["signal_bars"] = 3
+            info["signal_quality"] = "Buono"
+            info["signal_advice"] = "Segnale forte e stabile per stampe rapide."
+        elif rssi >= -80:
+            info["signal_bars"] = 2
+            info["signal_quality"] = "Discreto"
+            info["signal_advice"] = "Connessione stabile ma limite consigliato. Evita di allontanarla ulteriormente."
+        elif rssi >= -90:
+            info["signal_bars"] = 1
+            info["signal_quality"] = "Debole"
+            info["signal_advice"] = "Segnale debole! La stampante è lontana dal Beelink, possibile ritardo o disconnessione."
+        else:
+            info["signal_bars"] = 0
+            info["signal_quality"] = "Critico"
+            info["signal_advice"] = "Segnale critico (troppo lontana)! Avvicinala al Beelink per evitare errori di stampa."
+
     return info
 
 
@@ -287,6 +314,8 @@ async def get_status():
             "paper_jam": st.paper_jam,
             "battery_level": st.battery_level,
             "temperature": st.temperature,
+            "has_paper_sensor": False,
+            "has_cover_sensor": False,
             "mac": PRINTER_MAC,
             "rssi": bt_info["rssi"],
             "signal_bars": bt_info["signal_bars"],

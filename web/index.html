@@ -1045,20 +1045,18 @@
             <span class="status-tile-val" id="modalTemp">20 °C</span>
           </div>
           <div class="status-tile">
-            <span class="status-tile-label">📜 Carta Termica</span>
-            <span class="status-tile-val" id="modalPaper">Presente (OK)</span>
-          </div>
-          <div class="status-tile">
-            <span class="status-tile-label">🚪 Coperchio / Sportello</span>
-            <span class="status-tile-val" id="modalCover">Chiuso</span>
-          </div>
-          <div class="status-tile">
             <span class="status-tile-label">📡 Connessione BLE</span>
             <span class="status-tile-val" id="modalBleStatus">Attiva (Persistente)</span>
           </div>
           <div class="status-tile">
             <span class="status-tile-label">⏱️ Keepalive</span>
             <span class="status-tile-val" style="color: var(--accent);">Ogni 60s (No Sleep)</span>
+          </div>
+          <div class="status-tile" style="grid-column: 1 / -1; background: rgba(15, 23, 42, 0.25); border-style: dashed;">
+            <span class="status-tile-label">ℹ️ Sensori Sportello / Carta</span>
+            <span style="font-size: 0.8rem; color: var(--text-muted); line-height: 1.35; margin-top: 2px;">
+              Il modello <b>MXW01 / C15</b> non integra microswitch fisici di sportello o fotocellula per la carta: la telemetria misura elettronicamente batteria, temperatura e decibel BLE.
+            </span>
           </div>
         </div>
       </div>
@@ -1418,20 +1416,6 @@
         document.getElementById('modalTemp').innerHTML = `<span style="color: var(--danger);">🔥 ${temp} (Surriscaldata)</span>`;
       } else {
         document.getElementById('modalTemp').innerHTML = `${temp} (Normale)`;
-      }
-
-      // Paper
-      if (st.out_of_paper) {
-        document.getElementById('modalPaper').innerHTML = `<span style="color: var(--danger);">⚠️ Esaurita</span>`;
-      } else {
-        document.getElementById('modalPaper').innerHTML = `<span style="color: var(--accent);">Presente (OK)</span>`;
-      }
-
-      // Cover
-      if (st.cover_open) {
-        document.getElementById('modalCover').innerHTML = `<span style="color: var(--danger);">🚪 Aperto</span>`;
-      } else {
-        document.getElementById('modalCover').innerHTML = `<span style="color: var(--accent);">Chiuso</span>`;
       }
 
       document.getElementById('modalBleStatus').innerText = 'Attiva (Connessa)';
