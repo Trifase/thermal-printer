@@ -12,7 +12,7 @@ import mistune
 
 from .render import DEFAULT_FONT_SIZE, QUOTE_BAR_STEP, Block, Span, Style
 
-HEADING_SCALE = {1: 1.45, 2: 1.25, 3: 1.12}
+HEADING_SCALE = {1: 1.6, 2: 1.35, 3: 1.18}
 CODE_SCALE = 0.9
 ALIGN_COMMENT = re.compile(r"<!--\s*align:\s*(left|center|right)\s*-->", re.IGNORECASE)
 

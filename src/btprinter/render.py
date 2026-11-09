@@ -14,7 +14,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from .protocol import BYTES_PER_LINE, WIDTH
 
-DEFAULT_FONT_SIZE = 18
+DEFAULT_FONT_SIZE = 20
 MARGIN = 4
 QUOTE_BAR_STEP = 12
 QUOTE_BAR_WIDTH = 3

@@ -128,7 +128,7 @@ def render_payload_to_image(data: dict) -> tuple[Image.Image, int]:
     """Render a job payload into a 1-bit PIL Image (384px wide) and return (image, content_height)."""
     job_type = data.get("type", "markdown")
     content = data.get("content", "")
-    size = int(data.get("size", 18))
+    size = int(data.get("size", 20))
     align = data.get("align", "left")
     feed_lines = int(data.get("feed", 40))
     bold = bool(data.get("bold", False))
