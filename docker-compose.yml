@@ -11,6 +11,7 @@ services:
       - ./bridge.py:/app/bridge.py
       - ./web:/app/web
       - ./src:/app
+      - ./logs:/app/logs
     environment:
       - PRINTER_MAC=48:0F:57:52:D1:A8
       - MQTT_HOST=127.0.0.1

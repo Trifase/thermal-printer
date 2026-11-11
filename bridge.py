@@ -1,5 +1,6 @@
 import asyncio
 import base64
+from datetime import datetime
 import io
 import json
 import logging
@@ -8,7 +9,10 @@ import re
 import signal
 import subprocess
 import sys
+import threading
+import time
 from typing import Optional
+import uuid
 
 from fastapi import Body, FastAPI, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse
@@ -32,6 +36,10 @@ HA_DISCOVERY = os.getenv("HA_DISCOVERY", "true").lower() in ("true", "1", "yes")
 HTTP_PORT = int(os.getenv("HTTP_PORT", "8058"))
 INTENSITY = int(os.getenv("INTENSITY", "93"))  # 0x5D
 KEEPALIVE_INTERVAL = int(os.getenv("KEEPALIVE_INTERVAL", "60"))
+LOG_DIR = os.getenv("LOG_DIR", os.path.join(os.path.dirname(__file__), "logs"))
+PRINT_LOG_FILE = os.getenv("PRINT_LOG_FILE", os.path.join(LOG_DIR, "print_history.jsonl"))
+IMAGES_LOG_DIR = os.path.join(LOG_DIR, "images")
+_log_lock = threading.Lock()
 
 printer = MXW01Printer(address=PRINTER_MAC, intensity=INTENSITY)
 mqtt = None
@@ -163,19 +171,147 @@ def render_payload_to_image(data: dict) -> tuple[Image.Image, int]:
     return img, content_height
 
 
-async def handle_print_job(job_type: str, content: str, options: dict = None):
-    options = options or {}
-    data = {**options, "type": job_type, "content": content}
-    img, _ = render_payload_to_image(data)
-    lines = render.pack_image(img)
-    log.info("Processing print job: type=%s, lines=%d", job_type, len(lines))
+def get_client_info(request: Request) -> dict:
+    """Extract client origin IP, proxy metadata, endpoint and user agent."""
+    forwarded_for = request.headers.get("x-forwarded-for")
+    real_ip = request.headers.get("x-real-ip")
+    cf_ip = request.headers.get("cf-connecting-ip")
+
+    if cf_ip:
+        source_ip = cf_ip.strip()
+    elif forwarded_for:
+        source_ip = forwarded_for.split(",")[0].strip()
+    elif real_ip:
+        source_ip = real_ip.strip()
+    elif request.client:
+        source_ip = request.client.host
+    else:
+        source_ip = "unknown"
+
+    info = {
+        "source": "http",
+        "endpoint": f"{request.method} {request.url.path}",
+        "source_ip": source_ip,
+    }
+    if request.client and request.client.host != source_ip:
+        info["proxy_ip"] = request.client.host
+    if forwarded_for:
+        info["forwarded_for"] = forwarded_for
+    if request.headers.get("user-agent"):
+        info["user_agent"] = request.headers.get("user-agent")
+    if request.headers.get("origin"):
+        info["origin"] = request.headers.get("origin")
+    elif request.headers.get("referer"):
+        info["referer"] = request.headers.get("referer")
+    return info
+
+
+def save_print_image(job_id: str, ts_prefix: str, content: str) -> tuple[Optional[str], Optional[dict]]:
+    """Decode base64 image payload, persist original file in logs/images/, and return reference + metadata."""
     try:
+        header = ""
+        b64_data = content
+        if "," in content:
+            header, b64_data = content.split(",", 1)
+
+        img_bytes = base64.b64decode(b64_data)
+        ext = "png"
+        meta = {"bytes": len(img_bytes)}
+
+        try:
+            with Image.open(io.BytesIO(img_bytes)) as raw_img:
+                fmt = (raw_img.format or "").upper()
+                meta["width"] = raw_img.width
+                meta["height"] = raw_img.height
+                if fmt:
+                    meta["format"] = fmt
+                    ext = "jpg" if fmt == "JPEG" else fmt.lower()
+        except Exception:
+            m = re.search(r"image/([a-zA-Z0-9+.-]+)", header)
+            if m:
+                raw_ext = m.group(1).lower()
+                ext = "jpg" if raw_ext == "jpeg" else raw_ext
+
+        os.makedirs(IMAGES_LOG_DIR, exist_ok=True)
+        filename = f"{ts_prefix}_{job_id}.{ext}"
+        filepath = os.path.join(IMAGES_LOG_DIR, filename)
+        with open(filepath, "wb") as f:
+            f.write(img_bytes)
+
+        return f"images/{filename}", meta
+    except Exception as e:
+        log.warning("Failed to save image copy for print log: %s", e)
+        return None, {"save_error": str(e)}
+
+
+def write_print_log(entry: dict) -> None:
+    """Append a structured JSON line to print_history.jsonl safely."""
+    try:
+        os.makedirs(LOG_DIR, exist_ok=True)
+        line = json.dumps(entry, ensure_ascii=False)
+        with _log_lock:
+            with open(PRINT_LOG_FILE, "a", encoding="utf-8") as f:
+                f.write(line + "\n")
+    except Exception as e:
+        log.error("Failed to write print log entry: %s", e)
+
+
+async def handle_print_job(job_type: str, content: str, options: dict = None, source_info: dict = None):
+    options = options or {}
+    started_at = time.monotonic()
+    now = datetime.now().astimezone()
+    job_id = uuid.uuid4().hex[:8]
+    ts_prefix = now.strftime("%Y%m%d_%H%M%S")
+
+    clean_options = {k: v for k, v in options.items() if k not in ("content", "type")}
+    image_ref = None
+    image_meta = None
+    if job_type == "image":
+        image_ref, image_meta = save_print_image(job_id, ts_prefix, content)
+
+    status = "error"
+    rendered_lines = None
+    height_mm = None
+    error_msg = None
+
+    try:
+        data = {**options, "type": job_type, "content": content}
+        img, _ = render_payload_to_image(data)
+        lines = render.pack_image(img)
+        rendered_lines = len(lines)
+        height_mm = round(rendered_lines / 8.0, 1)
+        log.info("Processing print job [%s]: type=%s, lines=%d", job_id, job_type, rendered_lines)
         await printer.print_lines(lines, feed_lines=0)
+        status = "success"
         return True
     except Exception as e:
-        log.exception("Print job failed: %s", e)
+        error_msg = str(e)
+        log.exception("Print job [%s] failed: %s", job_id, e)
         await printer.disconnect()
         raise
+    finally:
+        entry = {
+            "id": job_id,
+            "timestamp": now.isoformat(timespec="seconds"),
+            **(source_info or {"source": "internal"}),
+            "type": job_type,
+            "status": status,
+            "duration_ms": round((time.monotonic() - started_at) * 1000),
+        }
+        if rendered_lines is not None:
+            entry["rendered_lines"] = rendered_lines
+            entry["height_mm"] = height_mm
+        if job_type == "image":
+            entry["image_ref"] = image_ref
+            if image_meta:
+                entry["image_meta"] = image_meta
+        else:
+            entry["content"] = content
+        if clean_options:
+            entry["options"] = clean_options
+        if error_msg:
+            entry["error"] = error_msg
+        write_print_log(entry)
 
 
 def on_mqtt_connect(client, userdata, flags, rc, properties=None):
@@ -203,18 +339,19 @@ def on_mqtt_message(client, userdata, msg):
     if not loop:
         return
 
+    mqtt_source = {"source": "mqtt", "topic": topic}
     if topic.endswith("/markdown"):
-        asyncio.run_coroutine_threadsafe(handle_print_job("markdown", payload_str), loop)
+        asyncio.run_coroutine_threadsafe(handle_print_job("markdown", payload_str, source_info=mqtt_source), loop)
     elif topic.endswith("/text"):
-        asyncio.run_coroutine_threadsafe(handle_print_job("text", payload_str), loop)
+        asyncio.run_coroutine_threadsafe(handle_print_job("text", payload_str, source_info=mqtt_source), loop)
     elif topic.endswith("/image"):
-        asyncio.run_coroutine_threadsafe(handle_print_job("image", payload_str), loop)
+        asyncio.run_coroutine_threadsafe(handle_print_job("image", payload_str, source_info=mqtt_source), loop)
     elif topic.endswith("/json"):
         try:
             data = json.loads(payload_str)
             job_type = data.get("type", "text")
             content = data.get("content", "")
-            asyncio.run_coroutine_threadsafe(handle_print_job(job_type, content, data), loop)
+            asyncio.run_coroutine_threadsafe(handle_print_job(job_type, content, data, source_info=mqtt_source), loop)
         except Exception as e:
             log.error("Failed to parse JSON print job: %s", e)
 
@@ -364,7 +501,7 @@ async def post_print_markdown(request: Request):
     text = body.decode("utf-8")
     if not text.strip():
         raise HTTPException(status_code=400, detail="Empty markdown")
-    await handle_print_job("markdown", text)
+    await handle_print_job("markdown", text, source_info=get_client_info(request))
     return {"status": "printed"}
 
 
@@ -374,17 +511,17 @@ async def post_print_text(request: Request):
     text = body.decode("utf-8")
     if not text.strip():
         raise HTTPException(status_code=400, detail="Empty text")
-    await handle_print_job("text", text)
+    await handle_print_job("text", text, source_info=get_client_info(request))
     return {"status": "printed"}
 
 
 @app.post("/print/json")
-async def post_print_json(data: dict = Body(...)):
+async def post_print_json(request: Request, data: dict = Body(...)):
     job_type = data.get("type", "markdown")
     content = data.get("content", "")
     if not content:
         raise HTTPException(status_code=400, detail="Missing content")
-    await handle_print_job(job_type, content, data)
+    await handle_print_job(job_type, content, data, source_info=get_client_info(request))
     return {"status": "printed"}
 
 

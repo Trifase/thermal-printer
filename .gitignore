@@ -7,5 +7,7 @@ __pycache__/
 env/
 venv/
 *.log
+logs/
+src/logs/
 .DS_Store
 Thumbs.db
