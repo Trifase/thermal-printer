@@ -1,6 +1,6 @@
 # 🖨️ Thermal Printer (MXW01 / C15) BLE Bridge & Web Studio
 
-Microservizio containerizzato e interfaccia web responsive per stampanti termiche Bluetooth 58mm (MXW01, C15, Fun Print, TinyPrint) con protocollo reverse-engineered, keepalive BLE anti-sleep, integrazione Home Assistant (MQTT Discovery), rendering Markdown ed emoji vettoriali, dithering fotografico e simulatore scontrino in tempo reale.
+Microservizio containerizzato e interfaccia web responsive per stampanti termiche Bluetooth 58mm (**MXW01, C15, Fun Print, TinyPrint**) con protocollo reverse-engineered, keepalive BLE anti-sleep, integrazione Home Assistant (MQTT Discovery), rendering Markdown ed emoji vettoriali, dithering fotografico e simulatore scontrino in tempo reale.
 
 ---
 
@@ -13,24 +13,48 @@ Microservizio containerizzato e interfaccia web responsive per stampanti termich
   * **Simulatore Scontrino**: anteprima raster pixel-perfect a 203 DPI (384 dot) con texture scontrino e calcolo esatto della lunghezza in mm e cm.
 * **📡 Telemetria & Diagnostica Hardware**:
   * **Segnale Bluetooth (RSSI)**: lettura decibel in tempo reale (es. `-74 dBm`), meter grafico a 4 tacche e calcolo affidabilità distanza dal server.
-  * **Batteria**: percentuale reale (0-100%) e indicazione stato alimentazione / in carica.
+  * **Batteria**: percentuale reale (0–100%) e indicazione stato alimentazione / in carica.
   * **Temperatura**: monitoraggio testina termica in °C.
   * **Sensori**: rilevamento carta esaurita, coperchio/sportello aperto, inceppamento.
 * **⏱️ Keepalive BLE Continuo**:
   * Mantiene la connessione GATT attiva con ping periodico ogni 60s, risolvendo il timeout di autospegnimento a 3 minuti del firmware della stampante.
   * Riconnessione automatica e resiliente via callback `disconnected_callback`.
-* **🏠 Home Assistant (MQTT Auto-Discovery)**:
+* **🏠 Home Assistant (MQTT Auto-Discovery — Opzionale)**:
   * Pubblicazione automatica dei sensori binari in MQTT: stato connessione, carta esaurita, coperchio aperto, batteria scarica.
   * Canali MQTT dedicati per stampa da automazioni Home Assistant o Node-RED.
 * **🔤 Supporto Emoji & Font Vettoriali**:
-  * Fallback automatico su font `Symbola` per tutti i glifi Unicode emoji (🛒, 🍕, ☕, 🔥, 🚀, 👍, ❤️, ecc.) prevenendo rettangoli vuoti.
+  * Fallback automatico su font `Symbola` per tutti i glifi Unicode emoji (`🛒`, `🍕`, `☕`, `🔥`, `🚀`, `👍`, `❤️`, ecc.) prevenendo rettangoli vuoti.
 * **🖼️ Dithering Fotografico Avanzato**:
   * 10 algoritmi di dithering disponibili (Stucki, Floyd-Steinberg, Atkinson stile Mac retrò, Jarvis, Burkes, Sierra, Bayer, Blue Noise, Halftone giornale, Threshold B/N).
   * Regolazione fine di Nitidezza (Sharpen) e Gamma.
 
 ---
 
-## 🚀 Quick Start con Docker Compose
+## 🛠️ Guida al Setup (Step-by-Step)
+
+### 1. Prerequisiti
+* **Stampante compatibile**: mini stampante termica Bluetooth 58mm basata su protocollo **MXW01 / C15** (es. *MXW01, C15, Fun Print, TinyPrint* — non compatibile con ESC/POS classiche).
+* **Host Linux**: un server Linux (Raspberry Pi, Mini PC, Ubuntu/Debian) con adattatore **Bluetooth Low Energy (BLE)** e **BlueZ / D-Bus** attivi (`sudo systemctl status bluetooth`).
+  > **Nota:** Docker Desktop su Windows o macOS non supporta il passthrough nativo di D-Bus/BlueZ verso i container; usa un host Linux nativo.
+* **Docker** e **Docker Compose** installati.
+* *(Opzionale)* Un broker **MQTT** (es. Mosquitto) e **Home Assistant** se vuoi usare i sensori e la stampa via MQTT. Se non presenti, l'app funziona comunque in modalità HTTP/Web Studio.
+
+### 2. Clona il repository
+```bash
+git clone https://github.com/Trifase/thermal-printer.git
+cd thermal-printer
+```
+
+### 3. Trova il MAC Address Bluetooth della tua stampante
+Accendi la stampante termica (non serve fare il pairing classico) e lancia una scansione BLE dall'host Linux:
+```bash
+bluetoothctl
+> scan on
+```
+Cerca un dispositivo chiamato **`MXW01`** (o `C15` / `GB01` / `TinyPrint`) e annota il suo indirizzo MAC (es. `AA:BB:CC:DD:EE:FF`), poi esci con `scan off` e `exit`.
+
+### 4. Configura `docker-compose.yml`
+Apri `docker-compose.yml` e imposta **`PRINTER_MAC`** con il MAC della tua stampante:
 
 ```yaml
 services:
@@ -46,8 +70,9 @@ services:
       - ./bridge.py:/app/bridge.py
       - ./web:/app/web
       - ./src:/app
+      - ./logs:/app/logs
     environment:
-      - PRINTER_MAC=48:0F:57:52:D1:A8
+      - PRINTER_MAC=AA:BB:CC:DD:EE:FF
       - MQTT_HOST=127.0.0.1
       - MQTT_PORT=1883
       - MQTT_TOPIC_PREFIX=printer
@@ -57,10 +82,26 @@ services:
       - KEEPALIVE_INTERVAL=60
 ```
 
-Avvio:
+#### Variabili d'ambiente principali
+| Variabile | Default | Descrizione |
+| :--- | :--- | :--- |
+| `PRINTER_MAC` | — | **Obbligatoria.** Indirizzo MAC BLE della stampante (es. `AA:BB:CC:DD:EE:FF`). |
+| `HTTP_PORT` | `8058` | Porta su cui risponde il Web Studio e le API REST. |
+| `INTENSITY` | `93` | Intensità di calore della testina termica (`0–127`, `93` = `0x5D`). |
+| `KEEPALIVE_INTERVAL` | `60` | Intervallo in secondi del ping BLE per evitare lo standby della stampante. |
+| `HA_DISCOVERY` | `true` | Abilita/disabilita MQTT Auto-Discovery per Home Assistant (`false` se non usi HA). |
+| `MQTT_HOST` / `MQTT_PORT` | `127.0.0.1` / `1883` | Host e porta del broker MQTT (se irraggiungibile, prosegue comunque in HTTP). |
+| `MQTT_TOPIC_PREFIX` | `printer` | Prefisso dei topic MQTT (`printer/print/markdown`, `printer/status`, ecc.). |
+
+### 5. Avvia il container
 ```bash
 docker compose up -d --build
 ```
+Controlla i log per verificare che la stampante si connetta:
+```bash
+docker logs -f thermal-printer
+```
+Apri il browser su **`http://<IP-DEL-SERVER>:8058`** per accedere al Web Studio!
 
 ---
 
@@ -103,7 +144,7 @@ Restituisce lo stato hardware completo:
   "signal_bars": 2,
   "signal_quality": "Discreto",
   "signal_advice": "Connessione stabile ma limite consigliato. Evita di allontanarla ulteriormente.",
-  "mac": "48:0F:57:52:D1:A8"
+  "mac": "AA:BB:CC:DD:EE:FF"
 }
 ```
 
