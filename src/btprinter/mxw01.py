@@ -262,22 +262,32 @@ class MXW01Printer:
                 blank = bytes(BYTES_PER_LINE)
                 all_lines.extend(blank for _ in range(feed_lines))
 
-            total_lines = len(all_lines)
             buf = b"".join(all_lines)
             if len(buf) < MIN_DATA_BYTES:
                 buf += bytes(MIN_DATA_BYTES - len(buf))
+            # The A9 line count must cover the padding too, otherwise a short
+            # job tells the printer fewer lines than the data that follows.
+            total_lines = len(buf) // BYTES_PER_LINE
 
             # 3. Print Request
             req_payload = bytes([total_lines & 0xFF, (total_lines >> 8) & 0xFF, 0x30, 0x00])
             cmd_req = make_command(0xA9, req_payload)
             await self._client.write_gatt_char(CHAR_CONTROL, cmd_req, response=False)
-            await self._wait_for_cmd(0xA9, timeout=3.0)
+            ack = await self._wait_for_cmd(0xA9, timeout=3.0)
+            if not ack:
+                raise RuntimeError("printer did not acknowledge the print request")
+            if ack[0] != 0:
+                raise RuntimeError(f"print request rejected ({ack.hex()})")
 
-            # 4. Stream data chunks
-            for i in range(0, len(buf), BYTES_PER_LINE):
-                chunk = buf[i : i + BYTES_PER_LINE]
+            # 4. Stream data chunks. BlueZ can expose a 23-byte MTU, so use the
+            # characteristic's maximum and never exceed the protocol's 48 bytes.
+            char = self._client.services.get_characteristic(CHAR_DATA)
+            max_write = char.max_write_without_response_size if char else 20
+            chunk_size = max(20, min(48, max_write))
+            for i in range(0, len(buf), chunk_size):
+                chunk = buf[i : i + chunk_size]
                 await self._client.write_gatt_char(CHAR_DATA, chunk, response=False)
-                await asyncio.sleep(0.015)
+                await asyncio.sleep(0.015 * len(chunk) / BYTES_PER_LINE)
 
             # 5. Flush
             cmd_flush = make_command(0xAD, bytes([0x00]))

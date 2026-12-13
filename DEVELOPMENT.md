@@ -107,5 +107,5 @@ in `/etc/bluetooth/main.conf`, followed by `sudo systemctl restart bluetooth`. I
 ## 6. Developer & LLM Guidelines
 
 1. **Non-blocking Event Loop**: Always use asynchronous Bleak methods (`await client.write_gatt_char(...)`). Never block the FastAPI asyncio loop with CPU-heavy loops or synchronous network calls.
-2. **Chunk Size Integrity**: Do not exceed 48 bytes per raster line payload chunk over BLE, as MTU constraints will cause silent frame truncation.
+2. **Chunk Size Integrity**: raster writes must stay within the characteristic's `max_write_without_response_size` and never exceed the protocol's 48-byte maximum. `print_lines()` computes the chunk size at runtime; do not hard-code 48.
 3. **Preserve Font Assets**: Never delete or move `fonts/Symbola.ttf` without updating fallback logic in `src/btprinter/render.py`.
