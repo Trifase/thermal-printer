@@ -39,6 +39,32 @@ Microservizio containerizzato e interfaccia web responsive per stampanti termich
 * **Docker** e **Docker Compose** installati.
 * *(Opzionale)* Un broker **MQTT** (es. Mosquitto) e **Home Assistant** se vuoi usare i sensori e la stampa via MQTT. Se non presenti, l'app funziona comunque in modalità HTTP/Web Studio.
 
+### 1.1 BlueZ: forza il bearer LE (solo Linux)
+
+Le stampanti MXW01 annunciano il flag "Simultaneous LE and BR/EDR" anche se non hanno un Bluetooth classico utilizzabile. BlueZ quindi può provare una connessione BR/EDR e fallire con `Page Timeout` (`sudo btmon`). Il bridge prova automaticamente a impostare `PreferredBearer=le`; se la proprietà non è disponibile ignora il problema e continua con la connessione normale, quindi i setup che già funzionano non vengono interrotti.
+
+Se la connessione fallisce con `Page Timeout`, abilita la modalità experimental di BlueZ. In `/etc/bluetooth/main.conf`, sotto `[General]`:
+
+```ini
+[General]
+Experimental = true
+```
+
+Poi riavvia BlueZ:
+
+```bash
+sudo systemctl restart bluetooth
+```
+
+Verifica che il bridge trovi la stampante e che il bearer sia LE:
+
+```bash
+bluetoothctl info AA:BB:CC:DD:EE:FF
+# deve contenere: PreferredBearer: le
+```
+
+Se la proprietà non compare, BlueZ sta girando senza experimental mode. In quel caso la connessione fallisce con `Page Timeout` e l'errore spiega come abilitarla.
+
 ### 2. Clona il repository
 ```bash
 git clone https://github.com/Trifase/thermal-printer.git

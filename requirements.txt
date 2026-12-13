@@ -1,4 +1,5 @@
 bleak>=3.0.2
+dbus-fast>=5.2.0
 fastapi>=0.115.0
 uvicorn>=0.30.0
 paho-mqtt>=2.1.0
