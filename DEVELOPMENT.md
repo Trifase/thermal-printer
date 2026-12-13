@@ -91,6 +91,17 @@ Because Bleak communicates directly with the Linux Bluetooth daemon (`bluetoothd
 - `privileged: true`
 - Volume mount: `/var/run/dbus:/var/run/dbus`
 
+### BlueZ LE bearer (MXW01)
+
+The MXW01 advertisement sets the "Simultaneous LE and BR/EDR" flag even though the printer has no usable classic Bluetooth. BlueZ then attempts a BR/EDR page and fails with `Page Timeout`. On Linux the driver tries to set `org.bluez.Device1.PreferredBearer = "le"` before connecting. That property is experimental, so the host should have:
+
+```ini
+[General]
+Experimental = true
+```
+
+in `/etc/bluetooth/main.conf`, followed by `sudo systemctl restart bluetooth`. If the property is unavailable the driver still attempts the normal connection, so existing working setups are not broken; a final connection failure adds a hint about enabling experimental mode.
+
 ---
 
 ## 6. Developer & LLM Guidelines

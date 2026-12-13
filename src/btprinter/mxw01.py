@@ -3,10 +3,11 @@
 import asyncio
 import io
 import logging
+import sys
 from dataclasses import dataclass
 from typing import Literal
 
-from bleak import BleakClient
+from bleak import BleakClient, BleakScanner
 from PIL import Image
 
 from . import dither, markdown, render
@@ -105,21 +106,110 @@ class MXW01Printer:
         if self._client is client:
             self._client = None
 
+    async def _find_device(self, timeout: float):
+        """Find the printer and keep discovery on until connect() returns.
+
+        BlueZ removes an unpaired device from its cache when discovery stops, so
+        connecting after a normal scan can fail with "device not found".
+        """
+        found = asyncio.Event()
+        picked: dict = {}
+
+        def on_detect(device, adv) -> None:
+            if device.address.upper() == self.address.upper() and "device" not in picked:
+                picked["device"] = device
+                found.set()
+
+        scanner = BleakScanner(detection_callback=on_detect)
+        await scanner.start()
+        try:
+            await asyncio.wait_for(found.wait(), timeout)
+        except TimeoutError:
+            await scanner.stop()
+            raise RuntimeError(
+                f"Printer {self.address} not found. Power it on and close the vendor app."
+            ) from None
+        return scanner, picked["device"]
+
+    async def _prefer_le(self, device) -> bool:
+        """Try to force BlueZ to connect over LE on Linux.
+
+        The MXW01 advertises the "Simultaneous LE and BR/EDR" flag although it
+        has no usable classic Bluetooth. BlueZ then sends a BR/EDR page and
+        fails with "Page Timeout". PreferredBearer=le avoids that. The property
+        is experimental, so /etc/bluetooth/main.conf needs `Experimental = true`.
+
+        This is best-effort: if the property is unavailable, the normal
+        connection path still runs, so setups that already connect over LE are
+        not broken.
+        """
+        if sys.platform != "linux":
+            return True
+        path = device.details.get("path") if device.details else None
+        if not path:
+            return True
+        try:
+            from dbus_fast import BusType, Variant
+            from dbus_fast.aio import MessageBus
+        except ImportError as e:
+            log.debug("Cannot select the LE bearer: dbus-fast is missing (%s)", e)
+            return False
+
+        try:
+            bus = await MessageBus(bus_type=BusType.SYSTEM).connect()
+        except Exception as e:
+            log.debug("Cannot select the LE bearer: system D-Bus unavailable (%s)", e)
+            return False
+
+        try:
+            introspection = await bus.introspect("org.bluez", path)
+            obj = bus.get_proxy_object("org.bluez", path, introspection)
+            props = obj.get_interface("org.freedesktop.DBus.Properties")
+            await props.call_set(
+                "org.bluez.Device1", "PreferredBearer", Variant("s", "le")
+            )
+        except Exception as e:
+            log.debug("BlueZ PreferredBearer is unavailable (%s)", e)
+            return False
+        finally:
+            bus.disconnect()
+
+        log.info("MXW01 preferred bearer: le")
+        return True
+
     async def connect(self, timeout: float = 20.0) -> None:
         if self._client and self._client.is_connected:
             return
         log.info("Connecting to MXW01 at %s...", self.address)
+        prefer_ok = True
         for attempt in range(1, 4):
+            scanner = None
+            client = None
             try:
-                client = BleakClient(self.address, timeout=timeout, disconnected_callback=self._on_disconnect)
+                scanner, device = await self._find_device(timeout)
+                prefer_ok = await self._prefer_le(device)
+                client = BleakClient(device, timeout=timeout, disconnected_callback=self._on_disconnect)
                 await client.connect()
+                await scanner.stop()
+                scanner = None
                 await client.start_notify(CHAR_NOTIFY, self._on_notify)
                 self._client = client
                 log.info("Connected to MXW01 (attempt %d)", attempt)
                 return
             except Exception as e:
+                if scanner is not None:
+                    await scanner.stop()
+                if client is not None and client.is_connected:
+                    await client.disconnect()
                 log.warning("Connection attempt %d failed: %s", attempt, e)
                 if attempt == 3:
+                    if sys.platform == "linux" and not prefer_ok:
+                        raise RuntimeError(
+                            "Could not connect. If `sudo btmon` shows 'Page Timeout', "
+                            "enable BlueZ experimental mode: set `Experimental = true` "
+                            "under [General] in /etc/bluetooth/main.conf and run "
+                            "`sudo systemctl restart bluetooth`."
+                        ) from e
                     raise
                 await asyncio.sleep(1.5)
 
