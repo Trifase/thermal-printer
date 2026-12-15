@@ -316,6 +316,8 @@ async def handle_print_job(job_type: str, content: str, options: dict = None, so
         data = {**options, "type": job_type, "content": content}
         img, _ = render_payload_to_image(data)
         lines = render.pack_image(img)
+        # Always draw a full-width 1px horizontal line at the end of every print job (after feed margin)
+        lines.append(bytes([0xFF] * render.BYTES_PER_LINE))
         rendered_lines = len(lines)
         height_mm = round(rendered_lines / 8.0, 1)
         log.info("Processing print job [%s]: type=%s, lines=%d", job_id, job_type, rendered_lines)
