@@ -2,7 +2,10 @@
 
 import asyncio
 import io
+import json
 import logging
+import socket
+import struct
 import sys
 from dataclasses import dataclass
 from typing import Literal
@@ -20,6 +23,20 @@ log = logging.getLogger(__name__)
 CHAR_CONTROL = "0000ae01-0000-1000-8000-00805f9b34fb"
 CHAR_NOTIFY = "0000ae02-0000-1000-8000-00805f9b34fb"
 CHAR_DATA = "0000ae03-0000-1000-8000-00805f9b34fb"
+
+# ESP32 TCP <-> BLE Bridge binary framing: [type:1][len:2 LE][payload]
+BRIDGE_CMD_CONNECT = 0x01
+BRIDGE_CMD_DISCONNECT = 0x02
+BRIDGE_CMD_WRITE_CONTROL = 0x03
+BRIDGE_CMD_WRITE_DATA = 0x04
+BRIDGE_CMD_GET_INFO = 0x05
+BRIDGE_CMD_PING = 0x06
+
+BRIDGE_EVT_NOTIFY = 0x80
+BRIDGE_EVT_CONNECT_RESULT = 0x81
+BRIDGE_EVT_DISCONNECTED = 0x82
+BRIDGE_EVT_INFO = 0x85
+BRIDGE_EVT_PONG = 0x86
 
 MIN_DATA_BYTES = 90 * BYTES_PER_LINE  # 4320 bytes minimum buffer
 
@@ -87,18 +104,45 @@ class PrinterStatus:
 
 
 class MXW01Printer:
-    """Direct client for MXW01 Bluetooth thermal printers."""
+    """Client for MXW01 Bluetooth thermal printers (direct BLE or ESP32 TCP bridge)."""
 
-    def __init__(self, address: str = "48:0F:57:52:D1:A8", intensity: int = 0x5D):
+    def __init__(
+        self,
+        address: str = "48:0F:57:52:D1:A8",
+        intensity: int = 0x5D,
+        bridge_host: str | None = None,
+        bridge_port: int = 9100,
+    ):
         self.address = address
         self.intensity = intensity
+        self.bridge_host = bridge_host
+        self.bridge_port = bridge_port
+
         self._client: BleakClient | None = None
         self._lock = asyncio.Lock()
         self._events: dict[int, asyncio.Event] = {}
         self._payloads: dict[int, bytes] = {}
 
+        # ESP32 TCP bridge state
+        self._tcp_reader: asyncio.StreamReader | None = None
+        self._tcp_writer: asyncio.StreamWriter | None = None
+        self._tcp_reader_task: asyncio.Task | None = None
+        self._bridge_ble_connected: bool = False
+        self._connect_future: asyncio.Future | None = None
+        self._info_future: asyncio.Future | None = None
+
+    @property
+    def uses_bridge(self) -> bool:
+        return bool(self.bridge_host)
+
     @property
     def is_connected(self) -> bool:
+        if self.uses_bridge:
+            return bool(
+                self._tcp_writer
+                and not self._tcp_writer.is_closing()
+                and self._bridge_ble_connected
+            )
         return bool(self._client and self._client.is_connected)
 
     def _on_disconnect(self, client: BleakClient) -> None:
@@ -106,6 +150,107 @@ class MXW01Printer:
         if self._client is client:
             self._client = None
 
+    # ---------------- ESP32 TCP Bridge Transport ----------------
+    async def _ensure_tcp(self, timeout: float = 10.0) -> None:
+        if self._tcp_writer and not self._tcp_writer.is_closing() and self._tcp_reader_task and not self._tcp_reader_task.done():
+            return
+        await self._close_tcp()
+        log.info("Opening TCP link to ESP32 bridge %s:%d...", self.bridge_host, self.bridge_port)
+        reader, writer = await asyncio.wait_for(
+            asyncio.open_connection(self.bridge_host, self.bridge_port),
+            timeout=timeout,
+        )
+        sock = writer.get_extra_info("socket")
+        if sock is not None:
+            try:
+                sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+            except OSError:
+                pass
+        self._tcp_reader = reader
+        self._tcp_writer = writer
+        self._tcp_reader_task = asyncio.create_task(self._tcp_read_loop())
+
+    async def _close_tcp(self) -> None:
+        self._bridge_ble_connected = False
+        if self._tcp_reader_task:
+            self._tcp_reader_task.cancel()
+            try:
+                await self._tcp_reader_task
+            except (asyncio.CancelledError, Exception):
+                pass
+            self._tcp_reader_task = None
+        if self._tcp_writer:
+            try:
+                self._tcp_writer.close()
+                await self._tcp_writer.wait_closed()
+            except Exception:
+                pass
+            self._tcp_writer = None
+        self._tcp_reader = None
+        if self._connect_future and not self._connect_future.done():
+            self._connect_future.set_exception(ConnectionError("TCP bridge closed"))
+        if self._info_future and not self._info_future.done():
+            self._info_future.set_exception(ConnectionError("TCP bridge closed"))
+
+    async def _send_bridge_frame(self, frame_type: int, payload: bytes = b"") -> None:
+        if not self._tcp_writer or self._tcp_writer.is_closing():
+            raise ConnectionError("ESP32 TCP bridge is not connected")
+        header = struct.pack("<BH", frame_type, len(payload))
+        self._tcp_writer.write(header + payload)
+        await self._tcp_writer.drain()
+
+    async def _tcp_read_loop(self) -> None:
+        assert self._tcp_reader is not None
+        try:
+            while True:
+                hdr = await self._tcp_reader.readexactly(3)
+                frame_type, length = struct.unpack("<BH", hdr)
+                payload = await self._tcp_reader.readexactly(length) if length else b""
+
+                if frame_type == BRIDGE_EVT_NOTIFY:
+                    self._on_notify(None, bytearray(payload))
+                elif frame_type == BRIDGE_EVT_CONNECT_RESULT:
+                    ok = len(payload) >= 1 and payload[0] == 1
+                    err = payload[1:].decode("utf-8", errors="replace") if len(payload) > 1 else ""
+                    self._bridge_ble_connected = ok
+                    if self._connect_future and not self._connect_future.done():
+                        if ok:
+                            self._connect_future.set_result(True)
+                        else:
+                            self._connect_future.set_exception(
+                                RuntimeError(err or "ESP32 bridge failed to connect to MXW01")
+                            )
+                elif frame_type == BRIDGE_EVT_DISCONNECTED:
+                    log.warning("ESP32 bridge reported MXW01 BLE disconnected")
+                    self._bridge_ble_connected = False
+                elif frame_type == BRIDGE_EVT_INFO:
+                    if self._info_future and not self._info_future.done():
+                        try:
+                            self._info_future.set_result(json.loads(payload.decode("utf-8")))
+                        except Exception as e:
+                            self._info_future.set_exception(e)
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            log.warning("ESP32 TCP bridge read loop ended: %s", e)
+            self._bridge_ble_connected = False
+            if self._connect_future and not self._connect_future.done():
+                self._connect_future.set_exception(ConnectionError(f"TCP bridge error: {e}"))
+            if self._info_future and not self._info_future.done():
+                self._info_future.set_exception(ConnectionError(f"TCP bridge error: {e}"))
+
+    async def get_bridge_info(self, timeout: float = 4.0) -> dict | None:
+        """Query live bridge status (BLE RSSI, Wi-Fi RSSI, MTU, uptime)."""
+        if not self.uses_bridge:
+            return None
+        await self._ensure_tcp(timeout=timeout)
+        loop = asyncio.get_running_loop()
+        self._info_future = loop.create_future()
+        await self._send_bridge_frame(BRIDGE_CMD_GET_INFO)
+        return await asyncio.wait_for(self._info_future, timeout=timeout)
+
+    # ---------------- Local BlueZ Helpers ----------------
     async def _find_device(self, timeout: float):
         """Find the printer and keep discovery on until connect() returns.
 
@@ -132,17 +277,7 @@ class MXW01Printer:
         return scanner, picked["device"]
 
     async def _prefer_le(self, device) -> bool:
-        """Try to force BlueZ to connect over LE on Linux.
-
-        The MXW01 advertises the "Simultaneous LE and BR/EDR" flag although it
-        has no usable classic Bluetooth. BlueZ then sends a BR/EDR page and
-        fails with "Page Timeout". PreferredBearer=le avoids that. The property
-        is experimental, so /etc/bluetooth/main.conf needs `Experimental = true`.
-
-        This is best-effort: if the property is unavailable, the normal
-        connection path still runs, so setups that already connect over LE are
-        not broken.
-        """
+        """Try to force BlueZ to connect over LE on Linux."""
         if sys.platform != "linux":
             return True
         path = device.details.get("path") if device.details else None
@@ -177,7 +312,29 @@ class MXW01Printer:
         log.info("MXW01 preferred bearer: le")
         return True
 
+    # ---------------- Unified Connect / Disconnect / Write ----------------
     async def connect(self, timeout: float = 20.0) -> None:
+        if self.uses_bridge:
+            if self.is_connected:
+                return
+            log.info("Connecting to MXW01 via ESP32 bridge %s:%d...", self.bridge_host, self.bridge_port)
+            for attempt in range(1, 4):
+                try:
+                    await self._ensure_tcp(timeout=min(timeout, 10.0))
+                    loop = asyncio.get_running_loop()
+                    self._connect_future = loop.create_future()
+                    await self._send_bridge_frame(BRIDGE_CMD_CONNECT)
+                    await asyncio.wait_for(self._connect_future, timeout=timeout)
+                    log.info("Connected to MXW01 via ESP32 bridge (attempt %d)", attempt)
+                    return
+                except Exception as e:
+                    log.warning("Bridge connect attempt %d failed: %s", attempt, e)
+                    await self._close_tcp()
+                    if attempt == 3:
+                        raise
+                    await asyncio.sleep(1.5)
+            return
+
         if self._client and self._client.is_connected:
             return
         log.info("Connecting to MXW01 at %s...", self.address)
@@ -214,10 +371,32 @@ class MXW01Printer:
                 await asyncio.sleep(1.5)
 
     async def disconnect(self) -> None:
+        if self.uses_bridge:
+            try:
+                if self._tcp_writer and not self._tcp_writer.is_closing():
+                    await self._send_bridge_frame(BRIDGE_CMD_DISCONNECT)
+            except Exception:
+                pass
+            await self._close_tcp()
+            log.info("Disconnected from MXW01 (via ESP32 bridge)")
+            return
+
         if self._client and self._client.is_connected:
             await self._client.disconnect()
             log.info("Disconnected from MXW01")
         self._client = None
+
+    async def _write_control(self, data: bytes) -> None:
+        if self.uses_bridge:
+            await self._send_bridge_frame(BRIDGE_CMD_WRITE_CONTROL, data)
+        else:
+            await self._client.write_gatt_char(CHAR_CONTROL, data, response=False)
+
+    async def _write_data(self, data: bytes) -> None:
+        if self.uses_bridge:
+            await self._send_bridge_frame(BRIDGE_CMD_WRITE_DATA, data)
+        else:
+            await self._client.write_gatt_char(CHAR_DATA, data, response=False)
 
     def _on_notify(self, _, data: bytearray) -> None:
         if len(data) >= 6 and data[0] == 0x22 and data[1] == 0x21:
@@ -242,8 +421,10 @@ class MXW01Printer:
         async with self._lock:
             await self.connect()
             cmd = make_command(0xA1, bytes([0x00]))
-            await self._client.write_gatt_char(CHAR_CONTROL, cmd, response=False)
+            await self._write_control(cmd)
             payload = await self._wait_for_cmd(0xA1, timeout=3.0)
+            if not payload:
+                raise RuntimeError("No status reply (0xA1) from MXW01")
             return PrinterStatus.from_payload(payload)
 
     async def print_lines(self, lines: list[bytes], feed_lines: int = 40) -> None:
@@ -253,7 +434,7 @@ class MXW01Printer:
 
             # 1. Intensity
             cmd_intensity = make_command(0xA2, bytes([self.intensity]))
-            await self._client.write_gatt_char(CHAR_CONTROL, cmd_intensity, response=False)
+            await self._write_control(cmd_intensity)
             await asyncio.sleep(0.05)
 
             # 2. Append feed blank lines
@@ -272,7 +453,7 @@ class MXW01Printer:
             # 3. Print Request
             req_payload = bytes([total_lines & 0xFF, (total_lines >> 8) & 0xFF, 0x30, 0x00])
             cmd_req = make_command(0xA9, req_payload)
-            await self._client.write_gatt_char(CHAR_CONTROL, cmd_req, response=False)
+            await self._write_control(cmd_req)
             ack = await self._wait_for_cmd(0xA9, timeout=3.0)
             if not ack:
                 raise RuntimeError("printer did not acknowledge the print request")
@@ -281,17 +462,21 @@ class MXW01Printer:
 
             # 4. Stream data chunks. BlueZ can expose a 23-byte MTU, so use the
             # characteristic's maximum and never exceed the protocol's 48 bytes.
-            char = self._client.services.get_characteristic(CHAR_DATA)
-            max_write = char.max_write_without_response_size if char else 20
-            chunk_size = max(20, min(48, max_write))
+            if self.uses_bridge:
+                chunk_size = BYTES_PER_LINE
+            else:
+                char = self._client.services.get_characteristic(CHAR_DATA)
+                max_write = char.max_write_without_response_size if char else 20
+                chunk_size = max(20, min(48, max_write))
+
             for i in range(0, len(buf), chunk_size):
                 chunk = buf[i : i + chunk_size]
-                await self._client.write_gatt_char(CHAR_DATA, chunk, response=False)
+                await self._write_data(chunk)
                 await asyncio.sleep(0.015 * len(chunk) / BYTES_PER_LINE)
 
             # 5. Flush
             cmd_flush = make_command(0xAD, bytes([0x00]))
-            await self._client.write_gatt_char(CHAR_CONTROL, cmd_flush, response=False)
+            await self._write_control(cmd_flush)
 
             # 6. Wait for Print Complete
             await self._wait_for_cmd(0xAA, timeout=20.0)

@@ -799,6 +799,91 @@
       font-size: 0.8rem;
       color: var(--text-muted);
     }
+
+    /* Bridge Config Panel inside Status Modal */
+    .bridge-card {
+      background: rgba(15, 23, 42, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 12px;
+      padding: 0.85rem;
+      margin-top: 0.85rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.65rem;
+    }
+
+    .bridge-card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .bridge-card-title {
+      font-size: 0.74rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+    }
+
+    .bridge-row {
+      display: flex;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .bridge-input {
+      background: #0b1120;
+      border: 1px solid var(--card-border);
+      border-radius: 7px;
+      color: #f1f5f9;
+      padding: 0.42rem 0.6rem;
+      font-size: 0.82rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    .bridge-input:focus {
+      outline: none;
+      border-color: var(--primary);
+    }
+
+    .bridge-select {
+      background: #0b1120;
+      border: 1px solid var(--card-border);
+      border-radius: 7px;
+      color: #f1f5f9;
+      padding: 0.42rem 0.6rem;
+      font-size: 0.82rem;
+      flex: 1;
+      min-width: 170px;
+    }
+
+    .bridge-found-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+    }
+
+    .bridge-found-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.5rem;
+      background: rgba(56, 189, 248, 0.09);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      border-radius: 8px;
+      padding: 0.45rem 0.65rem;
+      cursor: pointer;
+      transition: all 0.15s;
+      font-size: 0.8rem;
+    }
+
+    .bridge-found-item:hover {
+      background: rgba(56, 189, 248, 0.2);
+      border-color: var(--primary);
+    }
   </style>
 </head>
 <body>
@@ -1056,6 +1141,29 @@
             <span class="status-tile-label">⏱️ Keepalive</span>
             <span class="status-tile-val" style="color: var(--accent);">Ogni 60s (No Sleep)</span>
           </div>
+        </div>
+
+        <!-- ESP32 Bridge / LAN Discovery Panel -->
+        <div class="bridge-card">
+          <div class="bridge-card-header">
+            <span class="bridge-card-title">🌐 Connessione &amp; ESP32 Bridge</span>
+            <button class="tool-btn" id="btnDiscoverBridge" onclick="discoverBridges()">🔍 Cerca in LAN</button>
+          </div>
+          <div class="bridge-row">
+            <select id="bridgeModeSelect" class="bridge-select" onchange="toggleBridgeInputs()">
+              <option value="bridge">ESP32 Bridge (Wi-Fi → BLE)</option>
+              <option value="local">Bluetooth Locale (Beelink)</option>
+            </select>
+          </div>
+          <div class="bridge-row" id="bridgeHostRow">
+            <input type="text" id="bridgeHostInput" class="bridge-input" style="flex: 1; min-width: 150px;" placeholder="IP ESP32 (es. 192.168.1.107)">
+            <input type="number" id="bridgePortInput" class="bridge-input" style="width: 82px;" value="9100" min="1" max="65535" title="Porta TCP Bridge">
+            <button class="tool-btn" id="btnSaveBridge" style="border-color: var(--primary); color: var(--primary);" onclick="saveBridgeConfig()">💾 Salva</button>
+          </div>
+          <div class="bridge-row" id="bridgeLocalSaveRow" style="display: none; justify-content: flex-end;">
+            <button class="tool-btn" style="border-color: var(--primary); color: var(--primary);" onclick="saveBridgeConfig()">💾 Salva</button>
+          </div>
+          <div id="bridgeDiscoverResults" class="bridge-found-list"></div>
         </div>
       </div>
 
@@ -1414,8 +1522,118 @@
         document.getElementById('modalTemp').innerHTML = `${temp} (Normale)`;
       }
 
-      document.getElementById('modalBleStatus').innerText = 'Attiva (Connessa)';
+      if (st.transport === 'esp32-bridge' && st.bridge) {
+        const wRssi = st.bridge.wifi_rssi !== undefined ? ` • Wi-Fi ${st.bridge.wifi_rssi} dBm` : '';
+        document.getElementById('modalBleStatus').innerText = `ESP32 (${st.bridge.ip}${wRssi})`;
+      } else {
+        document.getElementById('modalBleStatus').innerText = 'Attiva (Connessa)';
+      }
       document.getElementById('modalBleStatus').style.color = 'var(--accent)';
+    }
+
+    function toggleBridgeInputs() {
+      const mode = document.getElementById('bridgeModeSelect').value;
+      document.getElementById('bridgeHostRow').style.display = mode === 'bridge' ? 'flex' : 'none';
+      document.getElementById('bridgeLocalSaveRow').style.display = mode === 'local' ? 'flex' : 'none';
+    }
+
+    async function loadBridgeConfig() {
+      try {
+        const res = await fetch('/bridge/config');
+        if (!res.ok) return;
+        const cfg = await res.json();
+        document.getElementById('bridgeModeSelect').value = cfg.mode || 'local';
+        document.getElementById('bridgeHostInput').value = cfg.bridge_host || '';
+        document.getElementById('bridgePortInput').value = cfg.bridge_port || 9100;
+        toggleBridgeInputs();
+      } catch (e) {
+        console.warn('Failed to load bridge config', e);
+      }
+    }
+
+    async function saveBridgeConfig(overrideHost = null, overridePort = null) {
+      const mode = overrideHost ? 'bridge' : document.getElementById('bridgeModeSelect').value;
+      const host = (overrideHost !== null ? overrideHost : document.getElementById('bridgeHostInput').value).trim();
+      const port = parseInt(overridePort !== null ? overridePort : document.getElementById('bridgePortInput').value, 10) || 9100;
+
+      if (mode === 'bridge' && !host) {
+        showToast("Inserisci l'IP dell'ESP32 Bridge", "error");
+        return;
+      }
+
+      const btn = document.getElementById('btnSaveBridge');
+      const oldHtml = btn.innerHTML;
+      btn.innerHTML = `<span class="spinner"></span>`;
+      btn.disabled = true;
+
+      try {
+        const res = await fetch('/bridge/config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mode, bridge_host: host, bridge_port: port })
+        });
+        if (!res.ok) {
+          const err = await res.json();
+          throw new Error(err.detail || 'Errore salvataggio');
+        }
+        document.getElementById('bridgeModeSelect').value = mode;
+        document.getElementById('bridgeHostInput').value = host;
+        document.getElementById('bridgePortInput').value = port;
+        toggleBridgeInputs();
+        showToast(mode === 'bridge' ? `✅ Bridge impostato su ${host}:${port}` : '✅ Impostato Bluetooth locale Beelink', 'success');
+        await checkStatus(true);
+      } catch (e) {
+        showToast(`❌ ${e.message}`, 'error');
+      } finally {
+        btn.innerHTML = oldHtml;
+        btn.disabled = false;
+      }
+    }
+
+    async function discoverBridges() {
+      const btn = document.getElementById('btnDiscoverBridge');
+      const list = document.getElementById('bridgeDiscoverResults');
+      const oldHtml = btn.innerHTML;
+      btn.innerHTML = `<span class="spinner"></span> Scansione LAN...`;
+      btn.disabled = true;
+      list.innerHTML = `<div style="font-size:0.78rem; color:var(--text-muted);">Scansione subnet locale in corso (~1-2s)...</div>`;
+
+      try {
+        const res = await fetch('/bridge/discover', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ port: parseInt(document.getElementById('bridgePortInput').value, 10) || 9100 })
+        });
+        if (!res.ok) throw new Error('Scansione fallita');
+        const data = await res.json();
+
+        if (!data.found || data.found.length === 0) {
+          list.innerHTML = `<div style="font-size:0.78rem; color:var(--warning);">Nessun ESP32 bridge trovato su ${data.subnet} (${data.duration_ms} ms).</div>`;
+          return;
+        }
+
+        list.innerHTML = '';
+        data.found.forEach(dev => {
+          const item = document.createElement('div');
+          item.className = 'bridge-found-item';
+          const bleTag = dev.connected ? `BLE ${dev.ble_rssi} dBm` : 'BLE standby';
+          item.innerHTML = `
+            <div>
+              <b>${dev.ip}</b> <span style="color:var(--text-muted);">(${dev.bridge})</span><br>
+              <span style="font-size:0.73rem; color:var(--text-muted);">Wi-Fi ${dev.wifi_rssi} dBm • ${bleTag}</span>
+            </div>
+            <span style="color:var(--primary); font-weight:700;">Usa →</span>
+          `;
+          item.onclick = () => saveBridgeConfig(dev.ip, dev.port || 9100);
+          list.appendChild(item);
+        });
+        showToast(`🔍 Trovato ${data.found.length} bridge in ${data.duration_ms} ms`, 'info');
+      } catch (e) {
+        list.innerHTML = `<div style="font-size:0.78rem; color:var(--danger);">Errore scansione: ${e.message}</div>`;
+      } finally {
+        btn.innerHTML = oldHtml;
+        btn.disabled = false;
+      }
     }
 
     function renderSignalBars(activeCount) {
@@ -1433,6 +1651,7 @@
 
     function openStatusModal() {
       document.getElementById('statusModal').classList.add('open');
+      loadBridgeConfig();
       checkStatus(true);
     }
 
